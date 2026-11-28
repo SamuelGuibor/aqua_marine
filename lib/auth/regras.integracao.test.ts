@@ -313,6 +313,27 @@ describe("cadastro de usuários (SCRUM-43)", () => {
     expect(JSON.stringify(await todos("select * from registro_acao"))).not.toContain("senha-da-ana");
   });
 
+  it("senha acima de 256 caracteres é recusada ao criar e ao redefinir, e no login nem é comparada", async () => {
+    const longa = "x".repeat(257);
+    expect(
+      await db.transaction((tx) => criarUsuarioNoBanco(tx, { nome: "TESTE Longa", papel: "rh", senha: longa }, autor())),
+    ).toEqual({ ok: false, erro: "senha_longa" });
+    const teto = "y".repeat(256);
+    const criado = await db.transaction((tx) =>
+      criarUsuarioNoBanco(tx, { nome: "TESTE Teto", papel: "rh", senha: teto }, autor()),
+    );
+    if (!criado.ok) throw new Error(criado.erro);
+    expect(
+      await db.transaction((tx) => redefinirSenhaNoBanco(tx, { usuarioId: criado.usuarioId, senha: longa }, autor())),
+    ).toEqual({ ok: false, erro: "senha_longa" });
+    const ip = { ip: "12.1.1.1" };
+    expect(await db.transaction((tx) => autenticarPorSenha(tx, { senha: teto, origem: ip }))).toMatchObject({ ok: true });
+    expect(await db.transaction((tx) => autenticarPorSenha(tx, { senha: longa, origem: ip }))).toEqual({
+      ok: false,
+      erro: "senha_incorreta",
+    });
+  });
+
   it("redefinir senha sobe a versão, a antiga para de funcionar e grava sem a senha (CA3)", async () => {
     const criado = await db.transaction((tx) =>
       criarUsuarioNoBanco(tx, { nome: "TESTE Bruno", papel: "rh", senha: "senha-antiga-bruno" }, autor()),

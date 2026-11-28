@@ -45,8 +45,7 @@ export async function usuarioDaSenha(
   senha: string,
   excetoId?: string,
 ): Promise<UsuarioAutenticado | null> {
-  // Senha enorme custaria um argon2 longo por usuário ativo a cada tentativa: nem compara.
-  if (!senha || senha.length > SENHA_MAXIMA) return null;
+  if (!senha) return null;
   const ativos = await tx
     .select({
       id: usuario.id,
@@ -84,7 +83,9 @@ export async function autenticarPorSenha(
     return { ok: false, erro: "muitas_tentativas" };
   }
 
-  const achado = await usuarioDaSenha(tx, senha);
+  // Senha enorme custaria um argon2 longo por usuário ativo a cada tentativa: nem compara, conta
+  // como errada. O cadastro recusa senha acima do mesmo teto (`senha_longa`), então ninguém fica de fora.
+  const achado = [...senha].length > SENHA_MAXIMA ? null : await usuarioDaSenha(tx, senha);
   await anotarTentativa(tx, "login", chave, achado !== null, agora);
 
   if (!achado) {

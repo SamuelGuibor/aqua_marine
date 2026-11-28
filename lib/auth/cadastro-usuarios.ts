@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { registrarAcao, type Origem } from "../auditoria/registrar-acao";
 import { usuario } from "../db/schema";
 import type { Tx } from "./banco";
-import { type Papel, usuarioDaSenha } from "./login";
+import { type Papel, SENHA_MAXIMA, usuarioDaSenha } from "./login";
 import { gerarHashDeSenha } from "./senha";
 
 type Erro<E extends string> = { ok: false; erro: E };
@@ -20,6 +20,11 @@ export function ehPapel(valor: unknown): valor is Papel {
 function senhaCurta(senha: unknown): boolean {
   // Conta caracteres, não bytes; a senha não é aparada (espaço vale como caractere).
   return typeof senha !== "string" || [...senha].length < SENHA_MINIMA;
+}
+
+/** Acima do teto do login a pessoa nunca conseguiria entrar: o cadastro recusa antes. */
+function senhaLonga(senha: string): boolean {
+  return [...senha].length > SENHA_MAXIMA;
 }
 
 function ehUuid(valor: string): boolean {
@@ -40,11 +45,12 @@ export async function criarUsuarioNoBanco(
   tx: Tx,
   dados: { nome: string; papel: string; senha: string },
   { usuarioId, origem }: Autor,
-): Promise<{ ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_repetida" | "papel_invalido">> {
+): Promise<{ ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_longa" | "senha_repetida" | "papel_invalido">> {
   const nome = typeof dados.nome === "string" ? dados.nome.trim() : "";
   if (!nome) return { ok: false, erro: "nome_vazio" };
   if (!ehPapel(dados.papel)) return { ok: false, erro: "papel_invalido" };
   if (senhaCurta(dados.senha)) return { ok: false, erro: "senha_curta" };
+  if (senhaLonga(dados.senha)) return { ok: false, erro: "senha_longa" };
 
   await travarUsuarios(tx);
   if (await senhaDeOutroAtivo(tx, dados.senha)) return { ok: false, erro: "senha_repetida" };
@@ -70,8 +76,9 @@ export async function redefinirSenhaNoBanco(
   tx: Tx,
   dados: { usuarioId: string; senha: string },
   { usuarioId: autorId, origem }: Autor,
-): Promise<{ ok: true } | Erro<"senha_curta" | "senha_repetida" | "nao_encontrado">> {
+): Promise<{ ok: true } | Erro<"senha_curta" | "senha_longa" | "senha_repetida" | "nao_encontrado">> {
   if (senhaCurta(dados.senha)) return { ok: false, erro: "senha_curta" };
+  if (senhaLonga(dados.senha)) return { ok: false, erro: "senha_longa" };
   if (typeof dados.usuarioId !== "string" || !ehUuid(dados.usuarioId)) return { ok: false, erro: "nao_encontrado" };
 
   await travarUsuarios(tx);

@@ -32,10 +32,10 @@ type Erro<E extends string> = { ok: false; erro: E };
 
 export type AcoesAdminUsuarios = {
   criar: (dados: { nome: string; papel: PapelUsuario; senha: string }) => Promise<
-    { ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_repetida" | "papel_invalido">
+    { ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_longa" | "senha_repetida" | "papel_invalido">
   >;
   redefinirSenha: (dados: { usuarioId: string; senha: string }) => Promise<
-    { ok: true } | Erro<"senha_curta" | "senha_repetida" | "nao_encontrado">
+    { ok: true } | Erro<"senha_curta" | "senha_longa" | "senha_repetida" | "nao_encontrado">
   >;
   desativar: (usuarioId: string) => Promise<{ ok: true } | Erro<"a_si_mesmo" | "ultimo_admin" | "nao_encontrado">>;
 };
@@ -43,6 +43,7 @@ export type AcoesAdminUsuarios = {
 type ErroUsuario =
   | "nome_vazio"
   | "senha_curta"
+  | "senha_longa"
   | "senha_repetida"
   | "papel_invalido"
   | "nao_encontrado"
@@ -71,10 +72,13 @@ export type AdminUsuariosProps = {
 };
 
 const SENHA_MINIMA = 8;
+// O mesmo teto de lib/auth/login.ts (SENHA_MAXIMA); repetido aqui para não levar o argon2 ao navegador.
+const SENHA_MAXIMA = 256;
 
 const MENSAGEM: Record<ErroUsuario, string> = {
   nome_vazio: "Digite o nome da pessoa.",
   senha_curta: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`,
+  senha_longa: `A senha pode ter no máximo ${SENHA_MAXIMA} caracteres.`,
   senha_repetida: "Esta senha já é usada por outra pessoa. Escolha outra.",
   papel_invalido: "Escolha o papel.",
   nao_encontrado: "Este usuário não existe mais. Atualize a página.",
@@ -377,7 +381,7 @@ function FormularioUsuario({
     });
   }
 
-  const erroDaSenha = erro === "senha_curta" || erro === "senha_repetida" ? MENSAGEM[erro] : undefined;
+  const erroDaSenha = erro === "senha_curta" || erro === "senha_longa" || erro === "senha_repetida" ? MENSAGEM[erro] : undefined;
   const erroGeral = erro === "falha" || erro === "nao_encontrado" ? MENSAGEM[erro] : null;
 
   return (
@@ -414,6 +418,7 @@ function FormularioUsuario({
         rotulo="Senha"
         name="senha"
         autoComplete="new-password"
+        maxLength={SENHA_MAXIMA}
         altura={56}
         texto={18}
         value={senha}
@@ -484,7 +489,7 @@ function FormularioSenha({
     });
   }
 
-  const erroDaSenha = erro === "senha_curta" || erro === "senha_repetida" ? MENSAGEM[erro] : undefined;
+  const erroDaSenha = erro === "senha_curta" || erro === "senha_longa" || erro === "senha_repetida" ? MENSAGEM[erro] : undefined;
   const erroGeral = erro === "falha" || erro === "nao_encontrado" ? MENSAGEM[erro] : null;
 
   return (
@@ -495,6 +500,7 @@ function FormularioSenha({
         rotulo="Nova senha"
         name="nova-senha"
         autoComplete="new-password"
+        maxLength={SENHA_MAXIMA}
         altura={56}
         texto={18}
         value={senha}

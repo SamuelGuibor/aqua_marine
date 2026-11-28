@@ -21,7 +21,7 @@ export async function criarUsuario(dados: {
   nome: string;
   papel: "rh" | "admin";
   senha: string;
-}): Promise<{ ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_repetida" | "papel_invalido">> {
+}): Promise<{ ok: true; usuarioId: string } | Erro<"nome_vazio" | "senha_curta" | "senha_longa" | "senha_repetida" | "papel_invalido">> {
   const quem = await autor();
   return transacao((tx) => criarUsuarioNoBanco(tx, dados, quem));
 }
@@ -30,7 +30,7 @@ export async function criarUsuario(dados: {
 export async function redefinirSenha(dados: {
   usuarioId: string;
   senha: string;
-}): Promise<{ ok: true } | Erro<"senha_curta" | "senha_repetida" | "nao_encontrado">> {
+}): Promise<{ ok: true } | Erro<"senha_curta" | "senha_longa" | "senha_repetida" | "nao_encontrado">> {
   const quem = await autor();
   return transacao((tx) => redefinirSenhaNoBanco(tx, dados, quem));
 }
