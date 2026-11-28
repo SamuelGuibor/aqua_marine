@@ -5,14 +5,23 @@
 //
 // `sincronizar` é o envio inteiro (`POST /api/tablet/sync`): vínculo, relógio, idempotência, ordem por `seq`,
 // dependentes e revogação. Recebe o banco de fora (Neon na rota, PGlite no teste) e não importa o Next.
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import type { Ator } from "../auditoria/registrar-acao";
 import { registrarAcao } from "../auditoria/registrar-acao";
 import type { Banco, Tx } from "../auth/banco";
 import { hashDoToken } from "../auth/token-tablet";
-import { tagsDoDia } from "../cache/tags";
-import { medida, mesa, operacaoTablet, registroProducao, setorConfig, tablet, tabletVinculo } from "../db/schema";
+import { TAGS_ESTOQUE, tagsDoDia } from "../cache/tags";
+import {
+  estoqueMovimento,
+  medida,
+  mesa,
+  operacaoTablet,
+  registroProducao,
+  setorConfig,
+  tablet,
+  tabletVinculo,
+} from "../db/schema";
 import {
   type EnvelopeSync,
   envelopeSync,
@@ -134,6 +143,85 @@ async function exigirSaldo(tx: Tx, c: Parameters<typeof saldo>[1], tirar: number
   if ((await saldo(tx, c)) < tirar) rejeitar("sem_saldo");
 }
 
+// ---------------------------------------------------------------------------
+// Estorno e estoque do pacote (SCRUM-58, SCRUM-56 CA3, SCRUM-59 CA2)
+// ---------------------------------------------------------------------------
+
+type Registro = typeof registroProducao.$inferSelect;
+
+/**
+ * Linhas que estornam `alvo` e ainda valem: um `desfazer` dele, ou um ajuste ("−1 de pacote") com
+ * `estorna_id` nele que não foi desfeito. Condição para `where` de uma consulta sobre `registro_producao`.
+ */
+function estornoValidoDe(alvo: typeof registroProducao.id) {
+  return sql`exists (
+    select 1 from registro_producao e
+    where e.estorna_id = ${alvo}
+      and (e.natureza = 'desfazer'
+        or (e.natureza = 'ajuste' and not exists (
+          select 1 from registro_producao d where d.estorna_id = e.id and d.natureza = 'desfazer')))
+  )`;
+}
+
+/** O registro já foi estornado (desfeito, ou tirado por um "−1 de pacote" que continua valendo). */
+async function jaEstornado(tx: Tx, id: string): Promise<boolean> {
+  const [r] = await tx
+    .select({ id: registroProducao.id })
+    .from(registroProducao)
+    .where(and(eq(registroProducao.id, id), estornoValidoDe(registroProducao.id)));
+  return Boolean(r);
+}
+
+/** O último pacote (toque) do lote ainda não estornado: é ele que o "−1 de pacote" tira. */
+async function ultimoPacoteDoLote(tx: Tx, loteId: string): Promise<Registro | null> {
+  const [r] = await tx
+    .select()
+    .from(registroProducao)
+    .where(
+      and(
+        eq(registroProducao.loteId, loteId),
+        eq(registroProducao.tipo, "tes_pacote"),
+        eq(registroProducao.natureza, "toque"),
+        sql`not ${estornoValidoDe(registroProducao.id)}`,
+      ),
+    )
+    .orderBy(desc(registroProducao.ocorridoEm), desc(registroProducao.recebidoEm))
+    .limit(1);
+  return r ?? null;
+}
+
+/** Estoque físico da medida, em pacotes (Σ `estoque_movimento.pacotes`). */
+async function estoqueFisico(tx: Tx, medidaId: number): Promise<number> {
+  const [linha] = await tx
+    .select({ n: sql<number>`coalesce(sum(${estoqueMovimento.pacotes}), 0)::int`.mapWith(Number) })
+    .from(estoqueMovimento)
+    .where(eq(estoqueMovimento.medidaId, medidaId));
+  return linha?.n ?? 0;
+}
+
+/**
+ * A entrada do estoque de um pacote (ou do estorno dele), na transação do registro. Tirar pacote que
+ * deixaria o estoque físico da medida negativo é recusado (`sem_saldo`).
+ */
+async function entradaDoPacote(
+  tx: Tx,
+  e: { registroId: string; medidaId: number; pacotes: number; placas: number; tabletId: string; em: Date },
+): Promise<void> {
+  if (e.pacotes < 0 && (await estoqueFisico(tx, e.medidaId)) + e.pacotes < 0) rejeitar("sem_saldo");
+  await tx
+    .insert(estoqueMovimento)
+    .values({
+      tipo: "entrada",
+      medidaId: e.medidaId,
+      pacotes: e.pacotes,
+      placas: e.placas,
+      registroId: e.registroId,
+      tabletId: e.tabletId,
+      ocorridoEm: e.em,
+    })
+    .onConflictDoNothing();
+}
+
 async function limitesDoPacote(tx: Tx): Promise<{ min: number | null; max: number | null }> {
   const [c] = await tx
     .select({ min: setorConfig.placasPorPacoteMin, max: setorConfig.placasPorPacoteMax })
@@ -158,7 +246,9 @@ async function aplicarRegistro(
   if ((d.quantidade === 1) !== (d.natureza === "toque")) rejeitar("dado_invalido");
   if (await registroExiste(tx, d.registroId)) return NADA;
 
-  if (d.tipoRegistro === "tes_pacote" && !placasDoPacoteValidas(d.placasNoPacote, await limitesDoPacote(tx))) {
+  const ehPacote = d.tipoRegistro === "tes_pacote";
+  // O "−1 de pacote" copia as placas do pacote que tira: `placasNoPacote` só vale no toque.
+  if (ehPacote && d.natureza === "toque" && !placasDoPacoteValidas(d.placasNoPacote, await limitesDoPacote(tx))) {
     rejeitar("dado_invalido");
   }
 
@@ -196,7 +286,15 @@ async function aplicarRegistro(
 
   if (d.quantidade < 0) await exigirSaldo(tx, { tipo: d.tipoRegistro, loteId, mesaId, dia }, 1);
 
-  const conta = contaDoToque(d.tipoRegistro, d.quantidade, d.placasNoPacote);
+  let conta = contaDoToque(d.tipoRegistro, d.quantidade, d.placasNoPacote);
+  let estornaId: string | null = null;
+  if (ehPacote && d.quantidade < 0) {
+    const alvo = loteId ? await ultimoPacoteDoLote(tx, loteId) : null;
+    if (!alvo) rejeitar("sem_saldo");
+    conta = { placas: -alvo.placas, ciclos: 0 };
+    estornaId = alvo.id;
+    medidaId = alvo.medidaId;
+  }
   await tx
     .insert(registroProducao)
     .values({
@@ -215,13 +313,26 @@ async function aplicarRegistro(
       operadoraId,
       origem: "tablet",
       tabletId: ctx.tabletId,
+      estornaId,
       ocorridoEm: em,
       recebidoEm: ctx.agora,
       desvioRelogioMs: ctx.desvioMs,
     })
     .onConflictDoNothing({ target: registroProducao.id });
 
-  return { invalidar: dia < hoje ? tagsDoDia(setorId, dia) : [], mudou: true, registroEm: em };
+  const invalidar = dia < hoje ? tagsDoDia(setorId, dia) : [];
+  if (ehPacote) {
+    await entradaDoPacote(tx, {
+      registroId: d.registroId,
+      medidaId,
+      pacotes: d.quantidade,
+      placas: conta.placas,
+      tabletId: ctx.tabletId,
+      em,
+    });
+    invalidar.push(...TAGS_ESTOQUE);
+  }
+  return { invalidar, mudou: true, registroEm: em };
 }
 
 async function aplicarDesfazer(
@@ -237,11 +348,8 @@ async function aplicarDesfazer(
   if (alvo.setorId !== ctx.setorId) rejeitar("outro_setor");
   if (alvo.natureza !== "toque" && alvo.natureza !== "ajuste") rejeitar("dado_invalido");
 
-  const [ja] = await tx
-    .select({ id: registroProducao.id })
-    .from(registroProducao)
-    .where(and(eq(registroProducao.estornaId, alvo.id), eq(registroProducao.natureza, "desfazer")));
-  if (ja) rejeitar("ja_desfeito");
+  // Já desfeito, ou pacote já tirado por um "−1 de pacote" que continua valendo.
+  if (await jaEstornado(tx, alvo.id)) rejeitar("ja_desfeito");
 
   // Desfazer um +1 tira do contador: precisa de saldo, como o "−1".
   if (alvo.quantidade > 0) {
@@ -283,11 +391,20 @@ async function aplicarDesfazer(
     })
     .onConflictDoNothing({ target: registroProducao.id });
 
-  return {
-    invalidar: alvo.dia < hoje ? tagsDoDia(alvo.setorId, alvo.dia) : [],
-    mudou: true,
-    registroEm: ctx.ocorridoEm,
-  };
+  const invalidar = alvo.dia < hoje ? tagsDoDia(alvo.setorId, alvo.dia) : [];
+  if (alvo.tipo === "tes_pacote") {
+    // Desfazer um pacote tira do estoque; desfazer um "−1 de pacote" devolve.
+    await entradaDoPacote(tx, {
+      registroId,
+      medidaId: alvo.medidaId,
+      pacotes: -alvo.quantidade,
+      placas: -alvo.placas,
+      tabletId: ctx.tabletId,
+      em: ctx.ocorridoEm,
+    });
+    invalidar.push(...TAGS_ESTOQUE);
+  }
+  return { invalidar, mudou: true, registroEm: ctx.ocorridoEm };
 }
 
 async function aplicarFecharLote(

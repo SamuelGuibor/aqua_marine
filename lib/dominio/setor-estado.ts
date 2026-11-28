@@ -39,6 +39,26 @@ export async function marcarMudanca(
 /** Versão que o tablet manda em `?v=`: `AAAA-MM-DD:versao` (o dia entra para a virada da meia-noite). */
 export const versaoDoSetor = (dia: string, versao: number) => `${dia}:${versao}`;
 
+/**
+ * Versão com prazo (`<base>:<ms>`): a situação de um setor muda sozinha num instante conhecido (o setor
+ * rodando vira `parado_sem_motivo` quando passa o limite do aviso), sem escrita nova que suba a versão.
+ * Sem prazo, só a base. O prazo vem depois de um `:` a mais: quem separa a versão por `:` continua lendo
+ * `[dia, versao]` nas duas primeiras partes.
+ */
+export const versaoComPrazo = (base: string, prazo: Date | null) => (prazo ? `${base}:${prazo.getTime()}` : base);
+
+/**
+ * O `?v=` do aparelho ainda vale: mesma base e, se tiver prazo, o prazo ainda não chegou. Passado o
+ * prazo, a leitura monta tudo de novo (e a parada aparece no polling seguinte, sem escrita).
+ */
+export function versaoAindaVale(v: string | null | undefined, base: string, agora: Date): boolean {
+  if (!v) return false;
+  if (v === base) return true;
+  if (!v.startsWith(`${base}:`)) return false;
+  const prazo = v.slice(base.length + 1);
+  return /^\d+$/.test(prazo) && agora.getTime() < Number(prazo);
+}
+
 /** A versão atual (0 sem linha). */
 export async function versaoAtual(tx: Pick<Tx, "select">, setorId: SetorId): Promise<number> {
   const [linha] = await tx.select({ v: setorEstado.versao }).from(setorEstado).where(eq(setorEstado.setorId, setorId));

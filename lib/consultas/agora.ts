@@ -1,16 +1,28 @@
 // Leitura única do "agora" (SCRUM-39): os 3 setores com valor do dia, meta, %, falta/acima, ritmo,
-// "Bate a meta", quebra por medida, primeiro/último registro, situação e versão.
+// "Bate a meta", quebra por medida, primeiro/último registro, situação (com a parada do SCRUM-47) e versão.
 // Sem `use cache`: hoje é lido direto do banco, a cada chamada. Só de servidor. Não confere sessão:
 // quem chama (a rota `/api/agora` ou a página, atrás de <Suspense>) é que confere.
 //
 // A montagem do resumo (`montarResumo`) é pura: recebe as linhas lidas e o "agora". A leitura do
 // banco fica em `lerDadosDoAgora`, para os testes usarem o PGlite.
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { dbLeitura } from "../db/cliente";
 import type * as schema from "../db/schema";
-import { jornada, medida, setor, setorEstado, vProducaoDia } from "../db/schema";
-import { bateMeta, faltam, pctBarra, pctMeta, ritmo } from "../dominio/metas";
+import {
+  avisoDispensado,
+  jornada,
+  medida,
+  metaSetor,
+  pausa,
+  pausaCategoria,
+  setor,
+  setorConfig,
+  setorEstado,
+  vProducaoDia,
+} from "../db/schema";
+import { bateMeta, faltam, META_DO_DIA_PADRAO, metaVigente, pctBarra, pctMeta, ritmo } from "../dominio/metas";
+import { detectarParada, type EstadoParada, MINUTOS_AVISO_PADRAO, type PausaAberta } from "../dominio/pausas";
 import {
   type LinhaProducao,
   SEM_PRODUCAO,
@@ -19,6 +31,7 @@ import {
   UNIDADE,
   valorDoSetor,
 } from "../dominio/producao";
+import { versaoAindaVale, versaoComPrazo } from "../dominio/setor-estado";
 import type { SetorId } from "../dominio/tablets";
 import { diaDe } from "../dominio/tempo";
 
@@ -34,28 +47,37 @@ const NOME_PADRAO: Record<SetorId, string> = {
   tes: "Teste & Embalagem",
 };
 
-/**
- * Meta do dia de cada setor. Ponto único: até a tela de metas (SCRUM-51) é 270 fixo
- * para os três setores; o SCRUM-51 troca o corpo desta função pela leitura de `meta_setor`.
- */
-export const META_DO_DIA_PADRAO = 270;
-// Setor e dia ficam na assinatura para o SCRUM-51 não mudar quem chama.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function metaDoDia(_setor: SetorId, _dia: string): number {
-  return META_DO_DIA_PADRAO;
+export { META_DO_DIA_PADRAO };
+
+/** Metas do dia por setor, lidas de `meta_setor` por vigência (`lerMetasDoDia`). */
+export type MetasDoDia = Readonly<Partial<Record<SetorId, number>>>;
+
+/** Meta do dia do setor (SCRUM-51): a lida por vigência; setor sem linha vigente = 270. */
+export function metaDoDia(setorId: SetorId, metas: MetasDoDia): number {
+  return metas[setorId] ?? META_DO_DIA_PADRAO;
 }
 
 // ---------------------------------------------------------------------------
 // Tipos (contrato com as telas: `.card/plano.md`, "Contratos entre as frentes")
 // ---------------------------------------------------------------------------
 
-/** `pausado` e `parado_sem_motivo` ficam reservados para o SCRUM-47. */
+/** `fechado` > `pausado` > `parado_sem_motivo` > `sem_producao` / `rodando` (`detectarParada`). */
 export type SituacaoSetor =
   | "rodando"
   | "sem_producao"
   | "fechado"
   | "pausado"
   | "parado_sem_motivo";
+
+/**
+ * O setor parado agora. Os minutos correm no aparelho, a partir de `desde` e de `atualizadoEm`.
+ * - `pausado`: pausa aberta; `desde` = início da pausa; `categoria` "Sem motivo" quando a pausa não tem.
+ * - `parado_sem_motivo`: `desde` = última atividade (último registro de hoje, fim da última pausa ou
+ *   "Não parou"); `avisoEm` = desde + `minutosLimite` (`setor_config.minutos_aviso_parada`).
+ */
+export type ParadaDoSetor =
+  | { tipo: "pausado"; categoria: string; motivo: string | null; desde: string; planejada: boolean }
+  | { tipo: "parado_sem_motivo"; desde: string; avisoEm: string; minutosLimite: number };
 
 export type ProducaoPorMedida = {
   medidaId: number;
@@ -72,6 +94,7 @@ export type ResumoSetor = {
   unidade: string;
   /** Placas boas (inj), montadas (mon) ou embaladas (tes) hoje. Sem registro = 0. */
   valor: number;
+  /** Meta do dia por vigência (`meta_setor`). */
   meta: number;
   /** % da meta sem trava (143). */
   pct: number | null;
@@ -85,9 +108,12 @@ export type ResumoSetor = {
   /** "Bate a meta": `HH:MM` (fuso da fábrica), `batida` ou `—` (sem ritmo, fechado ou depois da meia-noite). */
   previsao: string;
   situacao: SituacaoSetor;
-  /** Reservados para o SCRUM-47: sempre `null` neste card. */
+  /** Categoria da pausa aberta (`pausado`); `null` nas outras situações. */
   pausaCategoria: string | null;
+  /** `desde` da parada sem motivo (ISO); `null` nas outras situações. */
   paradoDesde: string | null;
+  /** `null` quando não está `pausado` nem `parado_sem_motivo`. */
+  parada: ParadaDoSetor | null;
   /** `setor_estado.versao` do setor. */
   versao: number;
   /** Só medidas com placas que contam, na ordem do cadastro. */
@@ -101,7 +127,10 @@ export type ResumoAgora = {
   setores: ResumoSetor[];
   /** Hora do servidor (ISO). Base para os minutos correndo no aparelho. */
   atualizadoEm: string;
-  /** `AAAA-MM-DD:vInj.vMon.vTes`. O dia entra para a virada da meia-noite zerar a tela. */
+  /**
+   * `AAAA-MM-DD:vInj.vMon.vTes`, com `:<ms>` (prazo) quando algum setor rodando vira parado sozinho nesse
+   * instante (`versaoComPrazo`). O dia entra para a virada da meia-noite zerar a tela. Opaca para o cliente.
+   */
   versao: string;
   /** Dia civil em America/Sao_Paulo (`AAAA-MM-DD`). */
   dia: string;
@@ -114,23 +143,82 @@ export type SemMudanca = { mudou: false };
 // Contas puras
 // ---------------------------------------------------------------------------
 
-/** Versão agregada: dia + as 3 versões na ordem das telas. */
+/** Versão agregada (sem prazo): dia + as 3 versões na ordem das telas. */
 export function versaoAgregada(dia: string, versoes: Readonly<Partial<Record<SetorId, number>>>): string {
   return `${dia}:${ORDEM_SETORES.map((s) => versoes[s] ?? 0).join(".")}`;
 }
 
+/** O primeiro prazo (o mais cedo), ou `null`. */
+export const primeiroPrazo = (prazos: readonly (Date | null)[]): Date | null =>
+  prazos.reduce<Date | null>((m, p) => (p && (!m || p.getTime() < m.getTime()) ? p : m), null);
+
 /** Jornada como o resumo precisa. */
 export type JornadaDoDia = { fechadaEm: Date | null };
 
-/**
- * `fechado` (jornada fechada) > `sem_producao` (nenhum registro hoje) > `rodando`.
- * Pausa e parada entram no SCRUM-47.
- */
-export function situacaoDoSetor(temRegistro: boolean, jornadaHoje: JornadaDoDia | null): SituacaoSetor {
-  if (jornadaHoje?.fechadaEm) return "fechado";
-  if (!temRegistro) return "sem_producao";
-  return "rodando";
+/** O que a parada usa do banco, por setor (`lerAtividade`). O último registro vem das linhas do dia. */
+export type AtividadeDoSetor = {
+  pausaAberta: PausaAberta | null;
+  fimUltimaPausa: Date | null;
+  ultimaDispensa: Date | null;
+  minutosLimite: number;
+};
+
+/** A parada do setor com a atividade lida (sem linha: sem pausa, sem dispensa, limite padrão). */
+export function paradaDoSetor(
+  setorId: SetorId,
+  a: { agora: Date; fechado: boolean; ultimoRegistroEm: Date | null; atividade: AtividadeDoSetor | undefined },
+): EstadoParada {
+  return detectarParada({
+    agora: a.agora,
+    fechado: a.fechado,
+    ultimoRegistroEm: a.ultimoRegistroEm,
+    pausaAberta: a.atividade?.pausaAberta ?? null,
+    fimUltimaPausa: a.atividade?.fimUltimaPausa ?? null,
+    ultimaDispensa: a.atividade?.ultimaDispensa ?? null,
+    minutosLimite: a.atividade?.minutosLimite ?? MINUTOS_AVISO_PADRAO[setorId],
+  });
 }
+
+/** Situação, parada e os campos curtos (`pausaCategoria`, `paradoDesde`) a partir de `detectarParada`. */
+export function situacaoDaParada(p: EstadoParada): {
+  situacao: SituacaoSetor;
+  parada: ParadaDoSetor | null;
+  pausaCategoria: string | null;
+  paradoDesde: string | null;
+} {
+  switch (p.tipo) {
+    case "pausado":
+      return {
+        situacao: "pausado",
+        parada: {
+          tipo: "pausado",
+          categoria: p.categoria,
+          motivo: p.motivo,
+          desde: p.desde.toISOString(),
+          planejada: p.planejada,
+        },
+        pausaCategoria: p.categoria,
+        paradoDesde: null,
+      };
+    case "parado_sem_motivo":
+      return {
+        situacao: "parado_sem_motivo",
+        parada: {
+          tipo: "parado_sem_motivo",
+          desde: p.desde.toISOString(),
+          avisoEm: p.avisoEm.toISOString(),
+          minutosLimite: p.minutosLimite,
+        },
+        pausaCategoria: null,
+        paradoDesde: p.desde.toISOString(),
+      };
+    default:
+      return { situacao: p.tipo, parada: null, pausaCategoria: null, paradoDesde: null };
+  }
+}
+
+/** Quando a situação muda sozinha: só o setor rodando, no `avisoEm`. */
+export const prazoDaParada = (p: EstadoParada): Date | null => (p.tipo === "rodando" ? p.avisoEm : null);
 
 /**
  * "Bate a meta" com a regra do card: a hora calculada por `bateMeta`; se ela cair depois da
@@ -159,22 +247,25 @@ export type DadosDoAgora = {
   producao: readonly LinhaProducaoDoDia[];
   jornadas: readonly (JornadaDoDia & { setorId: string })[];
   medidas: readonly { id: number; comprimentoM: number; ordem: number }[];
+  /** Meta do dia por vigência (`meta_setor`); setor sem linha = 270. */
+  metas: MetasDoDia;
+  /** Pausa aberta, fim da última pausa, última dispensa e limite do aviso (SCRUM-47). */
+  atividade: Readonly<Partial<Record<SetorId, AtividadeDoSetor>>>;
 };
 
 const minutosEntre = (de: Date, ate: Date) => (ate.getTime() - de.getTime()) / 60_000;
 
-/** Resumo de um setor a partir das linhas de hoje dele. */
-export function montarResumoSetor(
+/** Resumo de um setor e a hora em que ele vira parado sozinho (se estiver rodando). */
+function resumoComPrazo(
   setorId: SetorId,
   dados: DadosDoAgora,
   agora: Date,
-): ResumoSetor {
+): { resumo: ResumoSetor; prazo: Date | null } {
   const linhas = dados.producao.filter((l) => l.setorId === setorId);
   const jornadaHoje = dados.jornadas.find((j) => j.setorId === setorId) ?? null;
   const bruto = valorDoSetor(setorId, linhas);
   const valor = bruto === SEM_PRODUCAO ? 0 : bruto;
-  const meta = metaDoDia(setorId, dados.dia);
-  const situacao = situacaoDoSetor(linhas.length > 0, jornadaHoje);
+  const meta = metaDoDia(setorId, dados.metas);
 
   const primeiro = linhas.length
     ? new Date(Math.min(...linhas.map((l) => l.primeiroEm.getTime())))
@@ -182,6 +273,14 @@ export function montarResumoSetor(
   const ultimo = linhas.length
     ? new Date(Math.max(...linhas.map((l) => l.ultimoEm.getTime())))
     : null;
+
+  const estadoParada = paradaDoSetor(setorId, {
+    agora,
+    fechado: Boolean(jornadaHoje?.fechadaEm),
+    ultimoRegistroEm: ultimo,
+    atividade: dados.atividade[setorId],
+  });
+  const { situacao, parada, pausaCategoria, paradoDesde } = situacaoDaParada(estadoParada);
 
   // Ritmo: valor ÷ horas desde o primeiro registro (pausas descontadas no SCRUM-47).
   // Dia fechado para de correr no fechamento.
@@ -213,7 +312,7 @@ export function montarResumoSetor(
     else porMedida.push({ medidaId: l.medidaId, comprimentoM: null, placas: l.placas });
   }
 
-  return {
+  const resumo: ResumoSetor = {
     setorId,
     nome: dados.nomes[setorId] ?? NOME_PADRAO[setorId],
     unidade: UNIDADE[setorId],
@@ -226,21 +325,30 @@ export function montarResumoSetor(
     ritmo: porHora,
     previsao,
     situacao,
-    pausaCategoria: null,
-    paradoDesde: null,
+    pausaCategoria,
+    paradoDesde,
+    parada,
     versao: dados.versoes[setorId] ?? 0,
     porMedida: porMedida.filter((p) => p.placas !== 0),
     primeiroEm: primeiro?.toISOString() ?? null,
     ultimoEm: ultimo?.toISOString() ?? null,
   };
+  return { resumo, prazo: prazoDaParada(estadoParada) };
+}
+
+/** Resumo de um setor a partir das linhas de hoje dele. */
+export function montarResumoSetor(setorId: SetorId, dados: DadosDoAgora, agora: Date): ResumoSetor {
+  return resumoComPrazo(setorId, dados, agora).resumo;
 }
 
 /** O resumo dos 3 setores, na ordem das telas. Puro. */
 export function montarResumo(dados: DadosDoAgora, agora: Date): ResumoAgora {
+  const porSetor = ORDEM_SETORES.map((s) => resumoComPrazo(s, dados, agora));
+  const base = versaoAgregada(dados.dia, dados.versoes);
   return {
-    setores: ORDEM_SETORES.map((s) => montarResumoSetor(s, dados, agora)),
+    setores: porSetor.map((p) => p.resumo),
     atualizadoEm: agora.toISOString(),
-    versao: versaoAgregada(dados.dia, dados.versoes),
+    versao: versaoComPrazo(base, primeiroPrazo(porSetor.map((p) => p.prazo))),
     dia: dados.dia,
   };
 }
@@ -250,6 +358,11 @@ export function montarResumo(dados: DadosDoAgora, agora: Date): ResumoAgora {
 // ---------------------------------------------------------------------------
 
 const ehSetor = (id: string): id is SetorId => (ORDEM_SETORES as readonly string[]).includes(id);
+
+/** 00:00 do dia em São Paulo (a fábrica não tem horário de verão desde 2019). */
+const inicioDoDia = (dia: string) => new Date(`${dia}T00:00:00-03:00`);
+
+const quando = (v: Date | string | null | undefined) => (v === null || v === undefined ? null : new Date(v));
 
 /** `setor_estado.versao` dos 3 setores: três linhas por chave primária. */
 export async function lerVersoes(db: Leitor): Promise<Partial<Record<SetorId, number>>> {
@@ -262,13 +375,88 @@ export async function lerVersoes(db: Leitor): Promise<Partial<Record<SetorId, nu
   return versoes;
 }
 
+/** Metas do dia por vigência (SCRUM-51): para cada setor, a linha de maior `vigente_de` ≤ dia. */
+export async function lerMetasDoDia(
+  dia: string,
+  db: Leitor,
+  setores: readonly SetorId[] = ORDEM_SETORES,
+): Promise<MetasDoDia> {
+  const linhas = await db
+    .select({ setorId: metaSetor.setorId, placasDia: metaSetor.placasDia, vigenteDe: metaSetor.vigenteDe })
+    .from(metaSetor)
+    .where(and(inArray(metaSetor.setorId, [...setores]), lte(metaSetor.vigenteDe, dia)));
+  const metas: Partial<Record<SetorId, number>> = {};
+  for (const s of setores) metas[s] = metaVigente(linhas, s, dia);
+  return metas;
+}
+
+/**
+ * O que a parada precisa, por setor: a pausa aberta (com o nome da categoria), o fim da última pausa e
+ * a última dispensa do aviso (só de hoje em diante importam: sem registro hoje não há parada) e o limite
+ * do aviso (`setor_config.minutos_aviso_parada`).
+ */
+export async function lerAtividade(
+  dia: string,
+  db: Leitor,
+  setores: readonly SetorId[] = ORDEM_SETORES,
+): Promise<Partial<Record<SetorId, AtividadeDoSetor>>> {
+  const desde = inicioDoDia(dia);
+  const lista = [...setores];
+  const [abertas, fins, dispensas, configs] = await Promise.all([
+    db
+      .select({
+        setorId: pausa.setorId,
+        inicio: pausa.inicio,
+        motivo: pausa.motivoTexto,
+        planejada: pausa.planejada,
+        categoria: pausaCategoria.nome,
+      })
+      .from(pausa)
+      .leftJoin(pausaCategoria, eq(pausaCategoria.id, pausa.categoriaId))
+      .where(and(inArray(pausa.setorId, lista), isNull(pausa.fim))),
+    db
+      .select({ setorId: pausa.setorId, fim: max(pausa.fim) })
+      .from(pausa)
+      .where(and(inArray(pausa.setorId, lista), gte(pausa.fim, desde)))
+      .groupBy(pausa.setorId),
+    db
+      .select({ setorId: avisoDispensado.setorId, em: max(avisoDispensado.dispensadoEm) })
+      .from(avisoDispensado)
+      .where(and(inArray(avisoDispensado.setorId, lista), gte(avisoDispensado.dispensadoEm, desde)))
+      .groupBy(avisoDispensado.setorId),
+    db
+      .select({ setorId: setorConfig.setorId, minutos: setorConfig.minutosAvisoParada })
+      .from(setorConfig)
+      .where(inArray(setorConfig.setorId, lista)),
+  ]);
+
+  const atividade: Partial<Record<SetorId, AtividadeDoSetor>> = {};
+  for (const s of setores) {
+    const aberta = abertas.find((p) => p.setorId === s);
+    atividade[s] = {
+      pausaAberta: aberta
+        ? {
+            categoria: aberta.categoria ?? null,
+            motivo: aberta.motivo,
+            inicio: new Date(aberta.inicio),
+            planejada: aberta.planejada,
+          }
+        : null,
+      fimUltimaPausa: quando(fins.find((f) => f.setorId === s)?.fim),
+      ultimaDispensa: quando(dispensas.find((d) => d.setorId === s)?.em),
+      minutosLimite: configs.find((c) => c.setorId === s)?.minutos ?? MINUTOS_AVISO_PADRAO[s],
+    };
+  }
+  return atividade;
+}
+
 /** Tudo o que o resumo precisa, menos as versões (lidas antes, para a checagem). */
 export async function lerDadosDoAgora(
   dia: string,
   versoes: Partial<Record<SetorId, number>>,
   db: Leitor,
 ): Promise<DadosDoAgora> {
-  const [setores, producao, jornadas, medidas] = await Promise.all([
+  const [setores, producao, jornadas, medidas, metas, atividade] = await Promise.all([
     db.select({ id: setor.id, nome: setor.nome }).from(setor),
     db
       .select({
@@ -288,6 +476,8 @@ export async function lerDadosDoAgora(
     db
       .select({ id: medida.id, comprimentoM: medida.comprimentoM, ordem: medida.ordem })
       .from(medida),
+    lerMetasDoDia(dia, db),
+    lerAtividade(dia, db),
   ]);
 
   const nomes: Partial<Record<SetorId, string>> = {};
@@ -308,12 +498,15 @@ export async function lerDadosDoAgora(
       fechadaEm: j.fechadaEm ? new Date(j.fechadaEm) : null,
     })),
     medidas: medidas.map((m) => ({ ...m, comprimentoM: Number(m.comprimentoM) })),
+    metas,
+    atividade,
   };
 }
 
 /**
- * Para o polling: com `v` igual à versão atual devolve `{ mudou: false }` depois de ler só
- * `setor_estado`; senão, o resumo inteiro.
+ * Para o polling: com `v` igual à versão atual (e o prazo dela, se houver, ainda por vir) devolve
+ * `{ mudou: false }` depois de ler só `setor_estado`; senão, o resumo inteiro. O prazo faz a parada sem
+ * motivo aparecer sem escrita nova: passado o limite, a mesma versão deixa de valer.
  */
 export async function resumoAgoraSeMudou(
   v: string | null | undefined,
@@ -324,7 +517,7 @@ export async function resumoAgoraSeMudou(
   // As versões são lidas antes das somas: se uma escrita cair no meio, a versão devolvida é a
   // anterior e a chamada seguinte busca de novo (nunca fica um número novo com versão velha).
   const versoes = await lerVersoes(db);
-  if (v && v === versaoAgregada(dia, versoes)) return { mudou: false };
+  if (versaoAindaVale(v, versaoAgregada(dia, versoes), agora)) return { mudou: false };
   return montarResumo(await lerDadosDoAgora(dia, versoes, db), agora);
 }
 

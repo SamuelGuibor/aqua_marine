@@ -422,3 +422,114 @@ describe("operacao_tablet (CA8)", () => {
     ).toBe(0);
   });
 });
+
+describe("estoque do pacote e −1 de pacote (SCRUM-58, SCRUM-56 CA3, SCRUM-59 CA2)", () => {
+  // Um minuto depois dos outros testes: os pacotes daqui são os últimos do lote.
+  const AGORA2 = new Date(AGORA.getTime() + 60_000);
+  const enviarTes = (itens: unknown[]) => enviar(TOKEN.tes, itens, { agora: AGORA2 });
+  const motivos = async (saida: ReturnType<typeof enviar>) => {
+    const s = await saida;
+    return "resultados" in s.corpo ? s.corpo.resultados.map((r) => ("motivo" in r ? r.motivo : r.resultado)) : [];
+  };
+  const fisico = async (medidaId = 2) =>
+    (await um<{ n: number }>(`select coalesce(sum(pacotes), 0)::int as n from estoque_movimento where medida_id = ${medidaId}`)).n;
+  const movimento = (registroId: string) =>
+    um<Record<string, unknown>>(
+      `select tipo, medida_id, pacotes, placas, reservado, tablet_id from estoque_movimento where registro_id = '${registroId}'`,
+    );
+  let loteId: string;
+  let p8: ReturnType<typeof registro>;
+  let p10: ReturnType<typeof registro>;
+
+  it("cada pacote grava uma entrada com as placas dele; reenviar não duplica (SCRUM-58 CA2)", async () => {
+    ({ id: loteId } = await um<{ id: string }>("select id from lote where setor_id = 'tes' and fechado_em is null"));
+    const antes = await fisico();
+    p8 = registro("tes", { tipoRegistro: "tes_pacote", loteId, placasNoPacote: 8 }, new Date(AGORA2.getTime() - 2000));
+    p10 = registro("tes", { tipoRegistro: "tes_pacote", loteId, placasNoPacote: 10 }, new Date(AGORA2.getTime() - 1000));
+    expect(await motivos(enviarTes([p8, p10]))).toEqual(["aplicada", "aplicada"]);
+    expect(await movimento(p8.dados.registroId)).toEqual({
+      tipo: "entrada",
+      medida_id: 2,
+      pacotes: 1,
+      placas: 8,
+      reservado: 0,
+      tablet_id: tablets.tes,
+    });
+    expect(await fisico()).toBe(antes + 2);
+
+    expect(await motivos(enviarTes([p8]))).toEqual(["aplicada"]);
+    expect(await contar(`estoque_movimento where registro_id = '${p8.dados.registroId}'`)).toBe(1);
+    expect(await fisico()).toBe(antes + 2);
+  });
+
+  it("−1 de pacote tira o último pacote do lote, com as placas dele e estorna_id; o seguinte tira o anterior", async () => {
+    const antes = await fisico();
+    // Sem placasNoPacote: o servidor copia as do pacote estornado.
+    const menos1 = registro("tes", { tipoRegistro: "tes_pacote", quantidade: -1, loteId });
+    const menos2 = registro("tes", { tipoRegistro: "tes_pacote", quantidade: -1, loteId, placasNoPacote: 30 });
+    expect(await motivos(enviarTes([menos1, menos2]))).toEqual(["aplicada", "aplicada"]);
+
+    expect(await um(`select natureza, quantidade, placas, estorna_id from registro_producao where id = '${menos1.dados.registroId}'`)).toEqual({
+      natureza: "ajuste",
+      quantidade: -1,
+      placas: -10,
+      estorna_id: p10.dados.registroId,
+    });
+    expect(await um(`select placas, estorna_id from registro_producao where id = '${menos2.dados.registroId}'`)).toEqual({
+      placas: -8,
+      estorna_id: p8.dados.registroId,
+    });
+    expect(await movimento(menos1.dados.registroId)).toMatchObject({ tipo: "entrada", pacotes: -1, placas: -10 });
+    expect(await fisico()).toBe(antes - 2);
+  });
+
+  it("desfazer de um pacote já tirado pelo −1 é ja_desfeito; desfazer do −1 devolve o pacote ao estoque e ao −1", async () => {
+    expect(await motivos(enviarTes([desfazer("tes", p8.dados.registroId)]))).toEqual(["ja_desfeito"]);
+
+    const ajuste = await um<{ id: string }>(
+      `select id from registro_producao where estorna_id = '${p8.dados.registroId}' and natureza = 'ajuste'`,
+    );
+    const antes = await fisico();
+    const volta = desfazer("tes", ajuste.id);
+    expect(await motivos(enviarTes([volta]))).toEqual(["aplicada"]);
+    expect(await um(`select quantidade, placas from registro_producao where id = '${volta.dados.registroId}'`)).toEqual({
+      quantidade: 1,
+      placas: 8,
+    });
+    expect(await movimento(volta.dados.registroId)).toMatchObject({ pacotes: 1, placas: 8 });
+    expect(await fisico()).toBe(antes + 1);
+
+    // O pacote de 8 voltou a valer: o próximo −1 tira ele de novo.
+    const menos = registro("tes", { tipoRegistro: "tes_pacote", quantidade: -1, loteId });
+    expect(await motivos(enviarTes([menos]))).toEqual(["aplicada"]);
+    expect(await um(`select placas, estorna_id from registro_producao where id = '${menos.dados.registroId}'`)).toEqual({
+      placas: -8,
+      estorna_id: p8.dados.registroId,
+    });
+  });
+
+  it("estoque físico que ficaria negativo recusa o −1 e o desfazer do pacote (sem_saldo), sem gravar nada", async () => {
+    const novo = registro("tes", { tipoRegistro: "tes_pacote", loteId, placasNoPacote: 10 }, new Date(AGORA.getTime() + 2000));
+    expect(await motivos(enviarTes([novo]))).toEqual(["aplicada"]);
+    // O pacote saiu do estoque por um ajuste do RH (expedição, perda): o físico zera.
+    await pg.exec(`insert into estoque_movimento (tipo, medida_id, pacotes, placas, motivo, usuario_id, ocorrido_em)
+      values ('ajuste', 2, -${await fisico()}, 0, 'teste: zera o estoque', '${admin}', now())`);
+    expect(await fisico()).toBe(0);
+
+    const menos = registro("tes", { tipoRegistro: "tes_pacote", quantidade: -1, loteId });
+    const desf = desfazer("tes", novo.dados.registroId);
+    expect(await motivos(enviarTes([menos, desf]))).toEqual(["sem_saldo", "sem_saldo"]);
+    expect(await contar(`registro_producao where id in ('${menos.dados.registroId}', '${desf.dados.registroId}')`)).toBe(0);
+    expect(await fisico()).toBe(0);
+  });
+
+  it("−1 sem pacote no lote é sem_saldo; defeito não mexe no estoque", async () => {
+    const lote = await um<{ id: string }>("select id from lote where setor_id = 'tes' and fechado_em is null");
+    const fechar = fecharLote("tes", lote.id, 3);
+    expect(await motivos(enviarTes([fechar]))).toEqual(["aplicada"]);
+    const vazio = registro("tes", { tipoRegistro: "tes_pacote", quantidade: -1, loteId: fechar.dados.novoLoteId, medidaId: 3 });
+    const defeito = registro("tes", { tipoRegistro: "tes_defeito_caninho", loteId: fechar.dados.novoLoteId, medidaId: 3 });
+    expect(await motivos(enviarTes([vazio, defeito]))).toEqual(["sem_saldo", "aplicada"]);
+    expect(await contar(`estoque_movimento where registro_id = '${defeito.dados.registroId}'`)).toBe(0);
+  });
+});

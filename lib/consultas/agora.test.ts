@@ -6,7 +6,6 @@ import {
   META_DO_DIA_PADRAO,
   montarResumo,
   previsaoDoDia,
-  situacaoDoSetor,
   versaoAgregada,
 } from "./agora";
 
@@ -30,6 +29,8 @@ function dados(producao: LinhaProducaoDoDia[], extra: Partial<DadosDoAgora> = {}
     producao,
     jornadas: [],
     medidas: MEDIDAS,
+    metas: {},
+    atividade: {},
     ...extra,
   };
 }
@@ -53,6 +54,12 @@ describe("montarResumo", () => {
     expect(r.setores.every((s) => s.meta === META_DO_DIA_PADRAO)).toBe(true);
   });
 
+  it("meta por vigência: a lida de meta_setor; setor sem linha = 270 (SCRUM-51)", () => {
+    const r = montarResumo(dados([], { metas: { inj: 300, tes: 250 } }), AGORA);
+    expect(r.setores.map((s) => s.meta)).toEqual([300, 270, 250]);
+    expect(r.setores[0]).toMatchObject({ faltam: 300, pct: 0 });
+  });
+
   it("CA4 · 240 boas de 270 com 8h14 até 15:36: 89%, faltam 30, ritmo 29/h, bate às 16:38", () => {
     const r = montarResumo(
       dados([
@@ -74,10 +81,12 @@ describe("montarResumo", () => {
       acima: null,
       ritmo: 29,
       previsao: "16:38",
+      // Último registro às 15:30 (18:30Z), 6 min antes: o limite da Injetora é 10.
       situacao: "rodando",
       unidade: "boas",
       pausaCategoria: null,
       paradoDesde: null,
+      parada: null,
       primeiroEm: PRIMEIRO.toISOString(),
       ultimoEm: "2026-11-27T18:30:00.000Z",
     });
@@ -165,13 +174,63 @@ describe("previsaoDoDia", () => {
   });
 });
 
-describe("situacaoDoSetor", () => {
-  it("fechado > sem_producao > rodando", () => {
-    expect(situacaoDoSetor(true, { fechadaEm: AGORA })).toBe("fechado");
-    expect(situacaoDoSetor(false, { fechadaEm: AGORA })).toBe("fechado");
-    expect(situacaoDoSetor(false, null)).toBe("sem_producao");
-    expect(situacaoDoSetor(false, { fechadaEm: null })).toBe("sem_producao");
-    expect(situacaoDoSetor(true, { fechadaEm: null })).toBe("rodando");
+describe("situação e parada no resumo (SCRUM-47)", () => {
+  const ATIVIDADE = { pausaAberta: null, fimUltimaPausa: null, ultimaDispensa: null };
+  const ultimo = new Date("2026-11-27T18:24:00Z");
+
+  it("rodando há 12 min sem registro na Injetora → parado_sem_motivo com desde = último registro", () => {
+    const r = montarResumo(
+      dados([linha({ tipo: "inj_boa2", placas: 10, ultimoEm: ultimo })], {
+        atividade: { inj: { ...ATIVIDADE, minutosLimite: 10 } },
+      }),
+      AGORA,
+    );
+    expect(r.setores[0]).toMatchObject({
+      situacao: "parado_sem_motivo",
+      paradoDesde: ultimo.toISOString(),
+      pausaCategoria: null,
+      parada: {
+        tipo: "parado_sem_motivo",
+        desde: ultimo.toISOString(),
+        avisoEm: "2026-11-27T18:34:00.000Z",
+        minutosLimite: 10,
+      },
+    });
+    // Ninguém mais rodando: a versão não tem prazo.
+    expect(r.versao).toBe("2026-11-27:12.4.9");
+  });
+
+  it("com limite 15 o mesmo setor ainda roda, e a versão leva o prazo (18:39)", () => {
+    const r = montarResumo(
+      dados([linha({ tipo: "inj_boa2", placas: 10, ultimoEm: ultimo })], {
+        atividade: { inj: { ...ATIVIDADE, minutosLimite: 15 } },
+      }),
+      AGORA,
+    );
+    expect(r.setores[0]).toMatchObject({ situacao: "rodando", parada: null });
+    expect(r.versao).toBe(`2026-11-27:12.4.9:${Date.parse("2026-11-27T18:39:00Z")}`);
+  });
+
+  it("pausa aberta → pausado com categoria e motivo; fechado vence a pausa", () => {
+    const inicio = new Date("2026-11-27T18:31:00Z");
+    const pausaAberta = { categoria: "Manutenção", motivo: "Compressor / ar", inicio, planejada: false };
+    const comPausa = dados([linha({ setorId: "tes", tipo: "tes_pacote", placas: 10 })], {
+      atividade: { tes: { ...ATIVIDADE, pausaAberta, minutosLimite: 15 } },
+    });
+    expect(montarResumo(comPausa, AGORA).setores[2]).toMatchObject({
+      situacao: "pausado",
+      pausaCategoria: "Manutenção",
+      paradoDesde: null,
+      parada: { tipo: "pausado", categoria: "Manutenção", motivo: "Compressor / ar", desde: inicio.toISOString(), planejada: false },
+    });
+    const fechado = { ...comPausa, jornadas: [{ setorId: "tes", fechadaEm: AGORA }] };
+    expect(montarResumo(fechado, AGORA).setores[2]).toMatchObject({ situacao: "fechado", parada: null });
+  });
+
+  it("sem atividade lida usa o limite padrão do setor (Montagem 15)", () => {
+    const r = montarResumo(dados([linha({ setorId: "mon", tipo: "mon_placa", placas: 5, ultimoEm: ultimo })]), AGORA);
+    expect(r.setores[1].situacao).toBe("rodando");
+    expect(r.versao).toBe(`2026-11-27:12.4.9:${Date.parse("2026-11-27T18:39:00Z")}`);
   });
 });
 

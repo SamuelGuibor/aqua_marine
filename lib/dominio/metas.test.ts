@@ -5,7 +5,9 @@ import {
   esperado,
   faltam,
   fazPorDia,
+  META_DO_DIA_PADRAO,
   metaDoDiaGrafico,
+  metaVigente,
   metaDoMes,
   pctBarra,
   pctMeta,
@@ -102,5 +104,25 @@ describe("bordas: nada de NaN nem Infinity", () => {
   it("resultados numéricos são finitos", () => {
     const valores = [pctMeta(0, 270), ritmo(0, 10), precisaPorDia(0, 0, 1), projecao(0, 0, 0)];
     for (const v of valores) expect(Number.isFinite(v)).toBe(true);
+  });
+});
+
+describe("metaVigente (SCRUM-51 CA2)", () => {
+  const linhas = [
+    { setorId: "inj", placasDia: 270, vigenteDe: "2026-11-01" },
+    { setorId: "inj", placasDia: 300, vigenteDe: "2026-11-10" },
+    { setorId: "mon", placasDia: 250, vigenteDe: "2026-11-05" },
+  ];
+
+  it("vale a linha de maior vigente_de até o dia", () => {
+    expect(metaVigente(linhas, "inj", "2026-11-09")).toBe(270);
+    expect(metaVigente(linhas, "inj", "2026-11-10")).toBe(300);
+    expect(metaVigente(linhas, "inj", "2026-12-01")).toBe(300);
+  });
+
+  it("sem linha vigente (antes da primeira, ou setor sem linha) = 270", () => {
+    expect(metaVigente(linhas, "mon", "2026-11-04")).toBe(META_DO_DIA_PADRAO);
+    expect(metaVigente(linhas, "tes", "2026-11-10")).toBe(270);
+    expect(metaVigente([], "inj", "2026-11-10")).toBe(270);
   });
 });

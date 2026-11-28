@@ -85,3 +85,21 @@ export function aFrente(
 export function metaDoDiaGrafico(metaMontagem: number, metaTeste: number): number {
   return metaMontagem + metaTeste;
 }
+
+/** Meta do dia sem nenhuma linha de `meta_setor` vigente (a do seed). */
+export const META_DO_DIA_PADRAO = 270;
+
+export type LinhaMetaSetor = { setorId: string; placasDia: number; vigenteDe: string };
+
+/**
+ * Meta por vigência (SCRUM-51): a linha do setor com maior `vigente_de` ≤ dia; sem linha, 270.
+ * 270 desde 01 e 300 desde 10 → dia 09 = 270, dia 10 = 300.
+ */
+export function metaVigente(linhas: readonly LinhaMetaSetor[], setorId: string, dia: string): number {
+  let melhor: LinhaMetaSetor | null = null;
+  for (const l of linhas) {
+    if (l.setorId !== setorId || l.vigenteDe > dia) continue;
+    if (!melhor || l.vigenteDe > melhor.vigenteDe) melhor = l;
+  }
+  return melhor?.placasDia ?? META_DO_DIA_PADRAO;
+}
