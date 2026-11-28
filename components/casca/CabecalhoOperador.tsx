@@ -100,21 +100,24 @@ export function CabecalhoOperador({
       )}
 
       <div className="flex basis-full items-center gap-2.5 tablet:ml-auto tablet:basis-auto tablet:gap-3">
-        {aoPausar && (
-          <Botao
-            variante="atencao"
-            altura={48}
-            icone="pausa"
-            onClick={aoPausar}
-            disabled={somenteLeitura}
-            className="flex-1 tablet:flex-none"
-          >
-            {rotuloPausar}
+        {/* Celular: colunas iguais (metade cada), qualquer que seja a largura do texto na fonte do aparelho. */}
+        <div className="grid min-w-0 flex-1 grid-flow-col auto-cols-[minmax(0,1fr)] gap-2.5 tablet:flex tablet:flex-none tablet:gap-3">
+          {aoPausar && (
+            <Botao
+              variante="atencao"
+              altura={48}
+              icone="pausa"
+              onClick={aoPausar}
+              disabled={somenteLeitura}
+              className="min-w-0"
+            >
+              {rotuloPausar}
+            </Botao>
+          )}
+          <Botao href={hrefHistorico} variante="secundario" altura={48} icone="calendario" className="min-w-0">
+            Histórico
           </Botao>
-        )}
-        <Botao href={hrefHistorico} variante="secundario" altura={48} icone="calendario" className="flex-1 tablet:flex-none">
-          Histórico
-        </Botao>
+        </div>
         <Relogio
           formato="hora"
           fixo={horaFixa}
