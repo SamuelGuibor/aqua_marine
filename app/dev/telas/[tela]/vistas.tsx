@@ -1,10 +1,21 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 
+import {
+  GaleriaAdminRegistro,
+  GaleriaAdminTablets,
+  GaleriaAdminUsuarios,
+} from "@/components/admin/GaleriaAdmin";
 import { classeBotaoErro, TelaErro } from "@/components/erros/TelaErro";
+import { VistaAreaDeExemplo } from "@/components/vistas/VistaArea";
+import { VistaConfigTablet } from "@/components/vistas/VistaConfigTablet";
+import { VistaEntrar } from "@/components/vistas/VistaEntrar";
 import { VistaExemplo } from "@/components/vistas/VistaExemplo";
+import { area } from "@/lib/exemplos/area";
+import { configTablet } from "@/lib/exemplos/config-tablet";
+import { entrar } from "@/lib/exemplos/entrar";
 import { exemplo } from "@/lib/exemplos/exemplo";
-import type { NomeDeTela } from "@/lib/telas/registro";
+import type { EstadoDe, NomeDeTela } from "@/lib/telas/registro";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -36,4 +47,14 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
         acao={<button type="button" className={classeBotaoErro}>Tentar de novo</button>}
       />
     ),
+  // key: trocar de estado na galeria recomeça o formulário/cartão (o estado inicial é lido uma vez).
+  "config-tablet": (estado) => (
+    <VistaConfigTablet key={estado} {...configTablet[estado as EstadoDe<"config-tablet">]} />
+  ),
+  entrar: (estado) => <VistaEntrar key={estado} {...entrar[estado as EstadoDe<"entrar">]} />,
+  area: comExemplos(VistaAreaDeExemplo, area),
+  // Admin (SCRUM-41/43): a vista dentro da CascaAdmin; key recomeça o estado inicial a cada troca.
+  "admin-tablets": (estado) => <GaleriaAdminTablets key={estado} estado={estado} />,
+  "admin-usuarios": (estado) => <GaleriaAdminUsuarios key={estado} estado={estado} />,
+  "admin-registro": (estado) => <GaleriaAdminRegistro key={estado} estado={estado} />,
 };

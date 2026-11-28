@@ -32,6 +32,91 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v", "rh-tablet"],
     excecoesDeToque: [],
   },
+  // Entrar (SCRUM-35), quadros Tela-Entrar-*. Cabe sem rolar em pc, tablet-h e tablet-v.
+  entrar: {
+    estados: ["padrao", "erro", "enviando", "muitas-tentativas", "sem-conexao"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
+  // Escolher área (SCRUM-40), quadros Tela-Area-*. Cabe sem rolar em pc, tablet-h e tablet-v.
+  area: {
+    estados: [
+      "padrao",
+      "sem-producao",
+      "carregando",
+      "erro",
+      "vinculado",
+      "admin",
+      "acima-da-meta",
+      "limite",
+    ],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [
+      {
+        seletor: '[data-alvo="sair"]',
+        motivo: "\"Sair\" do cabeçalho tem 44 px no celular, como na tabela por largura do SCRUM-40 (48 do tablet para cima).",
+      },
+    ],
+  },
+  // Configurar tablet (SCRUM-42), quadros Tela-ConfigTablet-*. Não rola em pc, tablet-h e tablet-v nos dois estados.
+  "config-tablet": {
+    estados: [
+      "padrao",
+      "pronto",
+      "vinculando",
+      "erro",
+      "sem-conexao",
+      "muitas-tentativas",
+      "camera-negada",
+      "vinculado",
+      "vinculado-teste",
+      "confirmar-outro-id",
+      "tela-cheia-indisponivel",
+    ],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
+  // Admin › Tablets (SCRUM-41), quadros Tela-AdminTablets-*. A página inteira rola em pc, tablet-h e
+  // celular; no tablet-v o quadro tem a altura da janela (não rola) no estado padrão.
+  "admin-tablets": {
+    estados: [
+      "padrao",
+      "aguardando",
+      "novo",
+      "editar",
+      "confirmar-novo-id",
+      "confirmar-desvincular",
+      "erro-nome",
+      "vazio",
+      "copiado",
+      "limite",
+    ],
+    naoRola: ["tablet-v"],
+    // A confirmação embutida e a lista longa passam da altura do quadro: rolam, como no pc.
+    naoRolaPorEstado: { "confirmar-novo-id": [], "confirmar-desvincular": [], limite: [] },
+    excecoesDeToque: [],
+  },
+  // Admin › Usuários (SCRUM-43): sem quadro; a casca e as medidas de Admin › Tablets. Sem quadro, a
+  // matriz não exige nada: a página inteira rola.
+  "admin-usuarios": {
+    estados: [
+      "padrao",
+      "novo",
+      "erro-senha",
+      "redefinir",
+      "confirmar-desativar",
+      "erro-desativar",
+      "desativado",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // Admin › Registro de ações (SCRUM-43): sem quadro; como Admin › Usuários.
+  "admin-registro": {
+    estados: ["padrao", "filtrado", "detalhe", "vazio"],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
