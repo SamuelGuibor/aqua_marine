@@ -89,5 +89,15 @@ export function proxy(req: NextRequest, evento: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ["/", "/entrar", "/area", "/rh/:path*", "/admin/:path*", "/configurar-tablet", "/dev/:path*"],
+  matcher: [
+    "/",
+    "/entrar",
+    "/area",
+    "/fabrica",
+    "/fabrica/:path*",
+    "/rh/:path*",
+    "/admin/:path*",
+    "/configurar-tablet",
+    "/dev/:path*",
+  ],
 };

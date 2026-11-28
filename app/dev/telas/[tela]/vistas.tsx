@@ -8,10 +8,13 @@ import {
 } from "@/components/admin/GaleriaAdmin";
 import { classeBotaoErro, TelaErro } from "@/components/erros/TelaErro";
 import { VistaAreaDeExemplo } from "@/components/vistas/VistaArea";
+import { VistaCabecalhoTela } from "@/components/vistas/VistaCabecalhoTela";
+import { VistaCascaOperador } from "@/components/vistas/VistaCascaOperador";
 import { VistaConfigTablet } from "@/components/vistas/VistaConfigTablet";
 import { VistaEntrar } from "@/components/vistas/VistaEntrar";
 import { VistaExemplo } from "@/components/vistas/VistaExemplo";
 import { area } from "@/lib/exemplos/area";
+import { cabecalhoTela, cascaOperador } from "@/lib/exemplos/casca-operador";
 import { configTablet } from "@/lib/exemplos/config-tablet";
 import { entrar } from "@/lib/exemplos/entrar";
 import { exemplo } from "@/lib/exemplos/exemplo";
@@ -57,4 +60,7 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   "admin-tablets": (estado) => <GaleriaAdminTablets key={estado} estado={estado} />,
   "admin-usuarios": (estado) => <GaleriaAdminUsuarios key={estado} estado={estado} />,
   "admin-registro": (estado) => <GaleriaAdminRegistro key={estado} estado={estado} />,
+  // Casca do operador e cabeçalho de tela (SCRUM-45).
+  "casca-operador": comExemplos(VistaCascaOperador, cascaOperador),
+  "cabecalho-tela": comExemplos(VistaCabecalhoTela, cabecalhoTela),
 };

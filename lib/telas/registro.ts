@@ -117,6 +117,19 @@ export const TELAS = {
     naoRola: [],
     excecoesDeToque: [],
   },
+  // Casca do operador (SCRUM-45): barra do setor dos quadros Tela-Injetora/Montagem/Teste-*, miolo vazio.
+  // Não rola em pc, tablet-h e tablet-v (CA8); no celular a barra tem duas linhas e a página pode rolar.
+  "casca-operador": {
+    estados: ["padrao", "montagem", "teste", "sem-producao", "fechado", "so-leitura", "sem-pausar", "pilula-longa"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
+  // Cabeçalho de tela (SCRUM-45) de Setores, Mesas e Históricos, numa casca "miolo que rola".
+  "cabecalho-tela": {
+    estados: ["padrao", "historico", "mesas"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;

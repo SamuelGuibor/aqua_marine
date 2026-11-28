@@ -6,7 +6,7 @@ import { BotaoSair } from "@/components/entrada/BotaoSair";
 import { EsqueletoProducao } from "@/components/entrada/EsqueletoProducao";
 import { ListaProducao } from "@/components/entrada/ListaProducao";
 import type { ResumoDaArea } from "@/components/entrada/producao";
-import { Relogio } from "@/components/entrada/Relogio";
+import { Relogio } from "@/components/casca/Relogio";
 import { RodapeDaArea, type RodapeDaAreaProps } from "@/components/entrada/RodapeDaArea";
 import { Logo } from "@/components/Logo";
 

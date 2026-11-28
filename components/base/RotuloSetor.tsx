@@ -38,6 +38,8 @@ export type RotuloSetorProps = {
   curto?: boolean;
   /** Texto depois do nome, ex.: "Produção de placas". */
   sufixo?: string;
+  /** Classes do sufixo (ex.: `hidden posto:inline`, para esconder abaixo de 1280). */
+  classeSufixo?: string;
   tamanho?: keyof typeof TAMANHO;
   /** Sobretítulo: caixa alta, negrito, espaçado, na cor clara do setor. */
   caixaAlta?: boolean;
@@ -49,6 +51,7 @@ export function RotuloSetor({
   setor,
   curto,
   sufixo,
+  classeSufixo,
   tamanho = 16,
   caixaAlta,
   quadrado = 10,
@@ -75,7 +78,7 @@ export function RotuloSetor({
       />
       <span className="min-w-0">
         {nome}
-        {sufixo && ` · ${sufixo}`}
+        {sufixo && <span className={classeSufixo}>{` · ${sufixo}`}</span>}
       </span>
     </span>
   );

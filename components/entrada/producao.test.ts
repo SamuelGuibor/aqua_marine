@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { textoDoRelogio } from "./Relogio";
+import { textoDoRelogio } from "@/components/casca/Relogio";
 import { type LinhaDaArea, rotuloDaLista, textoDaSituacao } from "./producao";
 import { textoDaNota } from "./RodapeDaArea";
 

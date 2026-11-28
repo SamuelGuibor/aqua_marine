@@ -20,6 +20,11 @@
     outline-offset: 2px;
   }
 
+  /* Telas do operador (SCRUM-45): puxar a tela para baixo não recarrega a página. */
+  html:has(.casca-operador) {
+    overscroll-behavior: none;
+  }
+
   button {
     cursor: pointer;
     touch-action: manipulation;
