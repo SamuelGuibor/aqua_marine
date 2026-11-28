@@ -19,6 +19,14 @@ import { configTablet } from "@/lib/exemplos/config-tablet";
 import { entrar } from "@/lib/exemplos/entrar";
 import { exemplo } from "@/lib/exemplos/exemplo";
 import type { EstadoDe, NomeDeTela } from "@/lib/telas/registro";
+// Fábrica (SCRUM-9 a SCRUM-12): importações de cada tela abaixo da sua marca.
+// [importa: setores]
+import { VistaSetores } from "@/components/vistas/VistaSetores";
+import { setores } from "@/lib/exemplos/setores";
+// [importa: injetora]
+// [importa: teste]
+// [importa: montagem]
+// [importa: mesas]
 
 type Montar = (estado: string) => ReactNode;
 
@@ -63,4 +71,11 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   // Casca do operador e cabeçalho de tela (SCRUM-45).
   "casca-operador": comExemplos(VistaCascaOperador, cascaOperador),
   "cabecalho-tela": comExemplos(VistaCabecalhoTela, cabecalhoTela),
+  // Fábrica (SCRUM-9 a SCRUM-12).
+  // [vista: setores]
+  setores: comExemplos(VistaSetores, setores),
+  // [vista: injetora]
+  // [vista: teste]
+  // [vista: montagem]
+  // [vista: mesas]
 };

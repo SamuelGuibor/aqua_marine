@@ -130,6 +130,20 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
+  // Fábrica (SCRUM-9 a SCRUM-12). Cada tela entra logo abaixo da sua marca.
+  // [tela: setores]
+  // Escolha o setor (SCRUM-46 e SCRUM-48), quadros Tela-Setores-*. Cabe sem rolar em pc, tablet-h e tablet-v
+  // com até 2 setores parados; com 3 parados e motivo longo a faixa quebra e a página rola (decisão do card).
+  setores: {
+    estados: ["padrao", "sem-parada", "tres-parados", "carregando", "erro"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    naoRolaPorEstado: { "tres-parados": [] },
+    excecoesDeToque: [],
+  },
+  // [tela: injetora]
+  // [tela: teste]
+  // [tela: montagem]
+  // [tela: mesas]
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
