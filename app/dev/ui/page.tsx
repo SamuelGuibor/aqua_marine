@@ -45,6 +45,7 @@ import {
   TabelaDeMesas,
   TabelaDeTablets,
 } from "./Demonstracoes";
+import { SecaoGraficos } from "./Graficos";
 import { GaleriaSobreposicoes } from "./Sobreposicoes";
 import { Amostra, FOCO_SIMULADO, PRESSIONADO_SIMULADO, Secao } from "./Secao";
 
@@ -77,6 +78,7 @@ const SECOES = [
   ["estados", "Estados"],
   ["tabela", "Tabela"],
   ["sobreposicao", "Sobreposição"],
+  ["graficos", "Gráficos"],
   ["barra", "Barra"],
   ["icones", "Ícones"],
   ["formatar", "Formatar"],
@@ -475,6 +477,8 @@ async function Galeria({ searchParams }: { searchParams: Promise<Busca> }) {
           <GaleriaSobreposicoes />
         </Suspense>
       </Secao>
+
+      <SecaoGraficos />
 
       <Secao id="barra" titulo="BarraProgresso" descricao="pct travado entre 0 e 100; alturas 6, 8, 10 e 16.">
         <div className="grid gap-4 tablet:grid-cols-2">
