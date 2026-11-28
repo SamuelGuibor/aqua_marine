@@ -18,6 +18,8 @@ import {
 } from "./aparelho";
 import { auth } from "./auth";
 import type { Tx } from "./banco";
+import { ROTA_SETOR, type SetorId } from "../dominio/tablets";
+import { acessoAoSetor } from "./destino";
 import type { Papel } from "./login";
 
 export type { Papel } from "./login";
@@ -130,7 +132,8 @@ function cookieDaRequisicao(req: Request, nome: string): string | null {
   return null;
 }
 
-async function tokenDoAparelho(req?: Request): Promise<string | null> {
+/** O token do aparelho: `Authorization: Bearer` primeiro, depois o cookie `aquapulse_tablet`. */
+export async function tokenDoAparelho(req?: Request): Promise<string | null> {
   if (req) {
     return tokenDoCabecalho(req.headers.get("authorization")) ?? cookieDaRequisicao(req, COOKIE_TABLET);
   }
@@ -156,7 +159,36 @@ export async function exigirTablet(req?: Request): Promise<TabletDoAparelho> {
   return aparelho;
 }
 
-/** Para a Área e o Configurar tablet: o tablet deste aparelho (cookie), ou nulo. */
+// Uma leitura por requisição: o layout da Fábrica e a tela do setor perguntam os dois.
+const lerTabletDoCookie = cache(async (): Promise<TabletDoAparelho | null> =>
+  tabletDaRequisicao((await cookies()).get(COOKIE_TABLET)?.value ?? null),
+);
+
+/** Para a Área, o Configurar tablet e a Fábrica: o tablet deste aparelho (cookie), ou nulo. */
 export async function lerTabletDoAparelho(): Promise<TabletDoAparelho | null> {
-  return tabletDaRequisicao((await cookies()).get(COOKIE_TABLET)?.value ?? null);
+  return lerTabletDoCookie();
+}
+
+/**
+ * Para o layout de /fabrica (SCRUM-45): tablet vinculado ou sessão válida; sem nenhum dos dois, /entrar.
+ * Quem tinha cookie de sessão que não vale mais vai para /entrar?sessao=encerrada (o proxy apaga o cookie).
+ */
+export async function paginaExigeFabrica(): Promise<void> {
+  if (await lerTabletDoAparelho()) return;
+  const { sessao, tinhaCookie } = await lerSessaoDaRequisicao();
+  if (!sessao) redirect(tinhaCookie ? ENTRAR_SESSAO_ENCERRADA : "/entrar");
+}
+
+/**
+ * Para as telas de setor (SCRUM-45): `registrar` (tablet vinculado ao setor) ou `leitura` (sessão de RH/Admin,
+ * ou tablet da TV). Tablet de outro setor é levado para o dele; sem tablet e sem sessão, /entrar.
+ */
+export async function paginaAcessoAoSetor(setorId: SetorId): Promise<{ modo: "registrar" | "leitura" }> {
+  const aparelho = await lerTabletDoAparelho();
+  const { sessao, tinhaCookie } = await lerSessaoDaRequisicao();
+  const acesso = acessoAoSetor(setorId, { tablet: aparelho, temSessao: Boolean(sessao) }, (s) => ROTA_SETOR[s as SetorId]);
+  if (acesso.modo === "redirecionar") {
+    redirect(acesso.destino === "/entrar" && tinhaCookie ? ENTRAR_SESSAO_ENCERRADA : acesso.destino);
+  }
+  return { modo: acesso.modo };
 }

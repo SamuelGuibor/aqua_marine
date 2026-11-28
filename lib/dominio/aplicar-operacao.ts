@@ -1,0 +1,611 @@
+// Porta única de escrita da produção (SCRUM-38; `jornada.fechar` do SCRUM-44). Síntese de dados §2.11 e §5.4.
+// Todo toque do tablet passa por `aplicarOperacao`, que roda dentro da transação do item: valida, calcula o dia,
+// abre (ou reabre) a jornada, resolve o lote, confere o piso do "−1", grava e sobe a versão do setor.
+// Uma regra que recusa lança `OperacaoRejeitada`: a transação volta e só a rejeição fica em `operacao_tablet`.
+//
+// `sincronizar` é o envio inteiro (`POST /api/tablet/sync`): vínculo, relógio, idempotência, ordem por `seq`,
+// dependentes e revogação. Recebe o banco de fora (Neon na rota, PGlite no teste) e não importa o Next.
+import { and, eq, sql } from "drizzle-orm";
+
+import type { Ator } from "../auditoria/registrar-acao";
+import { registrarAcao } from "../auditoria/registrar-acao";
+import type { Banco, Tx } from "../auth/banco";
+import { hashDoToken } from "../auth/token-tablet";
+import { tagsDoDia } from "../cache/tags";
+import { medida, mesa, operacaoTablet, registroProducao, setorConfig, tablet, tabletVinculo } from "../db/schema";
+import {
+  type EnvelopeSync,
+  envelopeSync,
+  type ItemFila,
+  itemFila,
+  type MotivoRejeicao,
+  type RespostaSync,
+  type ResultadoItem,
+} from "../validacao/sync";
+import { abrirJornada, fecharJornada } from "./jornada";
+import {
+  abrirLote,
+  contaDoToque,
+  desvioDoRelogio,
+  fecharLote,
+  horaCorrigida,
+  loteDoId,
+  loteDoToque,
+  motivoAoFecharLote,
+  placasDoPacoteValidas,
+  setorTemLote,
+  tipoDoSetor,
+  virarDia,
+} from "./lotes";
+import type { TipoRegistro } from "./producao";
+import { OperacaoRejeitada, rejeitar } from "./rejeicao";
+import { marcarMudanca, travarSetor, versaoAtual, versaoDoSetor } from "./setor-estado";
+import { deveAtualizarAcesso, type SetorId } from "./tablets";
+import { diaDe } from "./tempo";
+
+// ---------------------------------------------------------------------------
+// aplicarOperacao
+// ---------------------------------------------------------------------------
+
+export type ContextoOperacao = {
+  /** Setor do tablet que enviou. */
+  setorId: SetorId;
+  tabletId: string;
+  /** Hora do servidor. */
+  agora: Date;
+  /** Hora do item já corrigida pelo desvio do relógio. */
+  ocorridoEm: Date;
+  /** Desvio aplicado (ms), gravado no registro; nulo quando o relógio estava certo. */
+  desvioMs: number | null;
+  /** Ids criados por itens rejeitados neste envio (lote novo, registro): quem aponta para eles é dependente. */
+  rejeitados: ReadonlySet<string>;
+};
+
+export type OperacaoAplicada = {
+  /** Tags a invalidar (dia anterior a hoje, ou dia que fechou). */
+  invalidar: string[];
+};
+
+type Efeito = OperacaoAplicada & { mudou: boolean; registroEm?: Date };
+const NADA: Efeito = { invalidar: [], mudou: false };
+
+/**
+ * Aplica um item da fila dentro de `tx`. Lança `OperacaoRejeitada` (e a transação deve voltar) quando uma
+ * regra recusa. Item que já tinha sido gravado (mesmo `registroId` ou `novoLoteId`) não grava de novo.
+ */
+export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOperacao): Promise<OperacaoAplicada> {
+  if (item.setor !== ctx.setorId) rejeitar("outro_setor");
+  await travarSetor(tx, ctx.setorId);
+
+  let efeito: Efeito;
+  switch (item.tipo) {
+    case "registro":
+      efeito = await aplicarRegistro(tx, item, ctx);
+      break;
+    case "registro.desfazer":
+      efeito = await aplicarDesfazer(tx, item, ctx);
+      break;
+    case "lote.fechar":
+      efeito = await aplicarFecharLote(tx, item, ctx);
+      break;
+    case "jornada.fechar":
+      efeito = await aplicarFecharJornada(tx, item, ctx);
+      break;
+  }
+
+  if (efeito.mudou) await marcarMudanca(tx, ctx.setorId, { agora: ctx.agora, registroEm: efeito.registroEm });
+  return { invalidar: efeito.invalidar };
+}
+
+const atorDo = (ctx: ContextoOperacao): Ator => ({ tipo: "tablet", tabletId: ctx.tabletId });
+
+async function registroExiste(tx: Tx, id: string): Promise<boolean> {
+  const [r] = await tx.select({ id: registroProducao.id }).from(registroProducao).where(eq(registroProducao.id, id));
+  return Boolean(r);
+}
+
+async function medidaExiste(tx: Tx, id: number): Promise<boolean> {
+  const [m] = await tx.select({ id: medida.id }).from(medida).where(eq(medida.id, id));
+  return Boolean(m);
+}
+
+/** Saldo de um contador: o tipo no lote (Injetora e Teste) ou na mesa no dia (Montagem). */
+async function saldo(
+  tx: Tx,
+  c: { tipo: TipoRegistro; loteId: string | null; mesaId: string | null; dia: string },
+): Promise<number> {
+  const onde = c.loteId
+    ? and(eq(registroProducao.loteId, c.loteId), eq(registroProducao.tipo, c.tipo))
+    : and(
+        eq(registroProducao.setorId, "mon"),
+        eq(registroProducao.mesaId, c.mesaId!),
+        eq(registroProducao.dia, c.dia),
+        eq(registroProducao.tipo, c.tipo),
+      );
+  const [linha] = await tx
+    .select({ n: sql<number>`coalesce(sum(${registroProducao.quantidade}), 0)::int`.mapWith(Number) })
+    .from(registroProducao)
+    .where(onde);
+  return linha?.n ?? 0;
+}
+
+/** O "−1" (ou o desfazer de um +1) só entra se o contador tiver saldo para tirar. */
+async function exigirSaldo(tx: Tx, c: Parameters<typeof saldo>[1], tirar: number): Promise<void> {
+  if ((await saldo(tx, c)) < tirar) rejeitar("sem_saldo");
+}
+
+async function limitesDoPacote(tx: Tx): Promise<{ min: number | null; max: number | null }> {
+  const [c] = await tx
+    .select({ min: setorConfig.placasPorPacoteMin, max: setorConfig.placasPorPacoteMax })
+    .from(setorConfig)
+    .where(eq(setorConfig.setorId, "tes"));
+  return { min: c?.min ?? null, max: c?.max ?? null };
+}
+
+async function aplicarRegistro(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "registro" }>,
+  ctx: ContextoOperacao,
+): Promise<Efeito> {
+  const d = item.dados;
+  const setorId = ctx.setorId;
+  const em = ctx.ocorridoEm;
+  const dia = diaDe(em);
+  const hoje = diaDe(ctx.agora);
+
+  if (!tipoDoSetor(setorId, d.tipoRegistro)) rejeitar("dado_invalido");
+  // +1 é toque; −1 é ajuste.
+  if ((d.quantidade === 1) !== (d.natureza === "toque")) rejeitar("dado_invalido");
+  if (await registroExiste(tx, d.registroId)) return NADA;
+
+  if (d.tipoRegistro === "tes_pacote" && !placasDoPacoteValidas(d.placasNoPacote, await limitesDoPacote(tx))) {
+    rejeitar("dado_invalido");
+  }
+
+  let medidaId = d.medidaId;
+  let mesaId: string | null = null;
+  let operadoraId: string | null = null;
+  if (setorId === "mon") {
+    if (!d.mesaId) rejeitar("dado_invalido");
+    // A operadora e a medida são copiadas da mesa no momento do toque: trocar depois não muda o passado.
+    const [m] = await tx.select().from(mesa).where(eq(mesa.id, d.mesaId));
+    if (!m || !m.ativa || !m.operadoraId || m.medidaId === null) rejeitar("mesa_sem_configuracao");
+    ({ medidaId, operadoraId } = m as { medidaId: number; operadoraId: string });
+    mesaId = m.id;
+  } else if (!(await medidaExiste(tx, medidaId))) {
+    rejeitar("dado_invalido");
+  }
+
+  const j = await abrirJornada(tx, { setorId, dia, em, hoje, registro: true, ator: atorDo(ctx) });
+
+  let loteId: string | null = null;
+  if (setorTemLote(setorId)) {
+    const l = await loteDoToque(tx, {
+      setorId,
+      dia,
+      em,
+      loteId: d.loteId,
+      medidaId,
+      jornadaId: j.id,
+      tabletId: ctx.tabletId,
+      rejeitados: ctx.rejeitados,
+    });
+    loteId = l.id;
+    medidaId = l.medidaId;
+  }
+
+  if (d.quantidade < 0) await exigirSaldo(tx, { tipo: d.tipoRegistro, loteId, mesaId, dia }, 1);
+
+  const conta = contaDoToque(d.tipoRegistro, d.quantidade, d.placasNoPacote);
+  await tx
+    .insert(registroProducao)
+    .values({
+      id: d.registroId,
+      setorId,
+      dia,
+      jornadaId: j.id,
+      loteId,
+      tipo: d.tipoRegistro,
+      natureza: d.natureza,
+      quantidade: d.quantidade,
+      placas: conta.placas,
+      ciclos: conta.ciclos,
+      medidaId,
+      mesaId,
+      operadoraId,
+      origem: "tablet",
+      tabletId: ctx.tabletId,
+      ocorridoEm: em,
+      recebidoEm: ctx.agora,
+      desvioRelogioMs: ctx.desvioMs,
+    })
+    .onConflictDoNothing({ target: registroProducao.id });
+
+  return { invalidar: dia < hoje ? tagsDoDia(setorId, dia) : [], mudou: true, registroEm: em };
+}
+
+async function aplicarDesfazer(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "registro.desfazer" }>,
+  ctx: ContextoOperacao,
+): Promise<Efeito> {
+  const { registroId, alvoId } = item.dados;
+  if (await registroExiste(tx, registroId)) return NADA;
+
+  const [alvo] = await tx.select().from(registroProducao).where(eq(registroProducao.id, alvoId));
+  if (!alvo) rejeitar(ctx.rejeitados.has(alvoId) ? "depende_de_rejeitada" : "dado_invalido");
+  if (alvo.setorId !== ctx.setorId) rejeitar("outro_setor");
+  if (alvo.natureza !== "toque" && alvo.natureza !== "ajuste") rejeitar("dado_invalido");
+
+  const [ja] = await tx
+    .select({ id: registroProducao.id })
+    .from(registroProducao)
+    .where(and(eq(registroProducao.estornaId, alvo.id), eq(registroProducao.natureza, "desfazer")));
+  if (ja) rejeitar("ja_desfeito");
+
+  // Desfazer um +1 tira do contador: precisa de saldo, como o "−1".
+  if (alvo.quantidade > 0) {
+    await exigirSaldo(tx, { tipo: alvo.tipo, loteId: alvo.loteId, mesaId: alvo.mesaId, dia: alvo.dia }, alvo.quantidade);
+  }
+
+  // A linha compensa o toque no dia, na jornada e no lote dele.
+  const hoje = diaDe(ctx.agora);
+  await abrirJornada(tx, {
+    setorId: ctx.setorId,
+    dia: alvo.dia,
+    em: ctx.ocorridoEm,
+    hoje,
+    registro: true,
+    ator: atorDo(ctx),
+  });
+  await tx
+    .insert(registroProducao)
+    .values({
+      id: registroId,
+      setorId: alvo.setorId,
+      dia: alvo.dia,
+      jornadaId: alvo.jornadaId,
+      loteId: alvo.loteId,
+      tipo: alvo.tipo,
+      natureza: "desfazer",
+      quantidade: -alvo.quantidade,
+      placas: -alvo.placas,
+      ciclos: -alvo.ciclos,
+      medidaId: alvo.medidaId,
+      mesaId: alvo.mesaId,
+      operadoraId: alvo.operadoraId,
+      origem: "tablet",
+      tabletId: ctx.tabletId,
+      estornaId: alvo.id,
+      ocorridoEm: ctx.ocorridoEm,
+      recebidoEm: ctx.agora,
+      desvioRelogioMs: ctx.desvioMs,
+    })
+    .onConflictDoNothing({ target: registroProducao.id });
+
+  return {
+    invalidar: alvo.dia < hoje ? tagsDoDia(alvo.setorId, alvo.dia) : [],
+    mudou: true,
+    registroEm: ctx.ocorridoEm,
+  };
+}
+
+async function aplicarFecharLote(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "lote.fechar" }>,
+  ctx: ContextoOperacao,
+): Promise<Efeito> {
+  const setorId = ctx.setorId;
+  if (!setorTemLote(setorId)) rejeitar("dado_invalido");
+  const { loteId, novoLoteId, novaMedidaId } = item.dados;
+
+  // Idempotente pelo lote novo: reenviar não abre um terceiro lote.
+  if (await loteDoId(tx, novoLoteId)) return NADA;
+  if (!(await medidaExiste(tx, novaMedidaId))) rejeitar("dado_invalido");
+  if (ctx.rejeitados.has(loteId)) rejeitar("depende_de_rejeitada");
+
+  const em = ctx.ocorridoEm;
+  const dia = diaDe(em);
+  // O lote de ontem já fecha pela virada; o que sobra aberto é o de hoje.
+  const aberto = await virarDia(tx, setorId, dia);
+  if (aberto && aberto.id !== loteId) rejeitar("lote_fechado");
+
+  const j = await abrirJornada(tx, {
+    setorId,
+    dia,
+    em,
+    hoje: diaDe(ctx.agora),
+    registro: false,
+    ator: atorDo(ctx),
+  });
+
+  let fechado: { motivo: string; fechadoEm: string } | null = null;
+  if (aberto) {
+    const motivo = motivoAoFecharLote(aberto.medidaId, novaMedidaId);
+    const fechadoEm = await fecharLote(tx, aberto, { em, motivo, tabletId: ctx.tabletId });
+    fechado = { motivo, fechadoEm: fechadoEm.toISOString() };
+  }
+  const novo = await abrirLote(tx, {
+    id: novoLoteId,
+    setorId,
+    jornadaId: j.id,
+    dia,
+    medidaId: novaMedidaId,
+    em,
+    tabletId: ctx.tabletId,
+  });
+
+  await registrarAcao(tx, {
+    acao: "lote.fechado",
+    ator: atorDo(ctx),
+    entidade: "lote",
+    entidadeId: aberto?.id ?? novo.id,
+    antes: aberto ? { medida_id: aberto.medidaId, fechado_em: null } : null,
+    depois: {
+      ...(fechado ? { motivo_fechamento: fechado.motivo, fechado_em: fechado.fechadoEm } : {}),
+      novo_lote_id: novo.id,
+      nova_medida_id: novo.medidaId,
+      sequencia: novo.sequencia,
+    },
+  });
+  return { invalidar: [], mudou: true };
+}
+
+async function aplicarFecharJornada(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "jornada.fechar" }>,
+  ctx: ContextoOperacao,
+): Promise<Efeito> {
+  const { dia, confirmouZero } = item.dados;
+  if (dia > diaDe(ctx.agora)) rejeitar("dado_invalido");
+  const r = await fecharJornada(tx, {
+    setorId: ctx.setorId,
+    dia,
+    em: ctx.ocorridoEm,
+    fechamento: "manual",
+    confirmouZero,
+    ator: atorDo(ctx),
+  });
+  return { invalidar: r.fechou ? tagsDoDia(ctx.setorId, dia) : [], mudou: r.fechou };
+}
+
+/** Ids que o item cria: quem aponta para eles depende dele. */
+function idsCriados(item: ItemFila): string[] {
+  switch (item.tipo) {
+    case "registro":
+    case "registro.desfazer":
+      return [item.dados.registroId];
+    case "lote.fechar":
+      return [item.dados.novoLoteId];
+    case "jornada.fechar":
+      return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// sincronizar (o envio inteiro)
+// ---------------------------------------------------------------------------
+
+export type { Banco };
+
+export type VinculoDoToken = {
+  vinculoId: string;
+  tabletId: string;
+  setorId: SetorId | null;
+  modo: "setor" | "tv";
+  revogadoEm: Date | null;
+  ultimoAcessoEm: Date | null;
+  appVersao: string | null;
+};
+
+/**
+ * O vínculo dono do token, **inclusive revogado** (a fila de um tablet revogado ainda entrega o que foi
+ * tocado antes da revogação). Nulo se o token não existe ou o tablet foi arquivado.
+ */
+export async function vinculoDoToken(tx: Pick<Tx, "select">, token: string | null): Promise<VinculoDoToken | null> {
+  if (!token) return null;
+  const [v] = await tx
+    .select({
+      vinculoId: tabletVinculo.id,
+      tabletId: tablet.id,
+      setorId: tablet.setorId,
+      modo: tablet.modo,
+      revogadoEm: tabletVinculo.revogadoEm,
+      ultimoAcessoEm: tabletVinculo.ultimoAcessoEm,
+      appVersao: tabletVinculo.appVersao,
+      arquivadoEm: tablet.arquivadoEm,
+    })
+    .from(tabletVinculo)
+    .innerJoin(tablet, eq(tablet.id, tabletVinculo.tabletId))
+    .where(eq(tabletVinculo.tokenHash, hashDoToken(token)))
+    .limit(1);
+  if (!v || v.arquivadoEm) return null;
+  return {
+    vinculoId: v.vinculoId,
+    tabletId: v.tabletId,
+    setorId: v.setorId as SetorId | null,
+    modo: v.modo,
+    revogadoEm: v.revogadoEm,
+    ultimoAcessoEm: v.ultimoAcessoEm,
+    appVersao: v.appVersao,
+  };
+}
+
+export type PedidoSync = {
+  /** Token do `Authorization: Bearer` ou do cookie. */
+  token: string | null;
+  /** O corpo JSON como chegou (já lido). */
+  corpo: unknown;
+  agora?: Date;
+};
+
+export type SaidaSync =
+  | {
+      status: 200 | 401;
+      corpo: RespostaSync & { erro?: "tablet_revogado" };
+      invalidar: string[];
+    }
+  | { status: 400 | 401 | 403; corpo: { erro: "sem_tablet" | "sem_setor" | "dado_invalido" }; invalidar: [] };
+
+class JaProcessado extends Error {}
+
+const ehUuid = (v: unknown): v is string =>
+  typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+type Campos = { tipo: string | null; seq: number | null; ocorridoEm: Date | null };
+
+function camposDoBruto(bruto: unknown): Campos {
+  const b = (bruto && typeof bruto === "object" ? bruto : {}) as Record<string, unknown>;
+  const em = typeof b.ocorridoEm === "string" ? new Date(b.ocorridoEm) : null;
+  return {
+    tipo: typeof b.tipo === "string" ? b.tipo.slice(0, 64) : null,
+    seq: Number.isSafeInteger(b.seq) ? (b.seq as number) : null,
+    ocorridoEm: em && !Number.isNaN(em.getTime()) ? em : null,
+  };
+}
+
+async function resultadoGravado(tx: Pick<Tx, "select">, id: string): Promise<ResultadoItem | null> {
+  const [r] = await tx
+    .select({ resultado: operacaoTablet.resultado, motivo: operacaoTablet.motivoRejeicao })
+    .from(operacaoTablet)
+    .where(eq(operacaoTablet.id, id));
+  if (!r) return null;
+  return r.resultado === "aplicada"
+    ? { id, resultado: "aplicada" }
+    : { id, resultado: "rejeitada", motivo: (r.motivo ?? "dado_invalido") as MotivoRejeicao };
+}
+
+/**
+ * Processa um envio da fila. Cada item numa transação, em ordem de `seq`; a rejeição de um não trava os
+ * outros, exceto os que dependem dele. Item repetido devolve o resultado gravado. Tudo o que chega (de um
+ * tablet conhecido) fica em `operacao_tablet`.
+ */
+export async function sincronizar(banco: Banco, pedido: PedidoSync): Promise<SaidaSync> {
+  const agora = pedido.agora ?? new Date();
+  const vinculo = await banco((tx) => vinculoDoToken(tx, pedido.token));
+  if (!vinculo) return { status: 401, corpo: { erro: "sem_tablet" }, invalidar: [] };
+  if (vinculo.modo !== "setor" || !vinculo.setorId) {
+    return { status: 403, corpo: { erro: "sem_setor" }, invalidar: [] };
+  }
+  const setorId = vinculo.setorId;
+
+  const envelope = envelopeSync.safeParse(pedido.corpo);
+  if (!envelope.success) return { status: 400, corpo: { erro: "dado_invalido" }, invalidar: [] };
+  const env: EnvelopeSync = envelope.data;
+  const desvioMs = desvioDoRelogio(new Date(env.enviadoEm), agora);
+
+  const rejeitados = new Set<string>();
+  const invalidar = new Set<string>();
+  const resultados = new Map<number, ResultadoItem>();
+
+  const gravarRejeicao = async (id: string, bruto: unknown, campos: Campos, motivo: MotivoRejeicao) => {
+    await banco((tx) =>
+      tx
+        .insert(operacaoTablet)
+        .values({
+          id,
+          tabletId: vinculo.tabletId,
+          vinculoId: vinculo.vinculoId,
+          setorId,
+          ...campos,
+          recebidoEm: agora,
+          resultado: "rejeitada",
+          motivoRejeicao: motivo,
+          payload: bruto ?? null,
+        })
+        .onConflictDoNothing({ target: operacaoTablet.id }),
+    );
+    return (await banco((tx) => resultadoGravado(tx, id))) ?? { id, resultado: "rejeitada" as const, motivo };
+  };
+
+  // Validação de cada item; os válidos vão em ordem de `seq` (o envio já vem nela; a ordenação garante).
+  const validos: { pos: number; item: ItemFila; bruto: unknown }[] = [];
+  for (const [pos, bruto] of env.itens.entries()) {
+    const lido = itemFila.safeParse(bruto);
+    if (lido.success) {
+      validos.push({ pos, item: lido.data, bruto });
+      continue;
+    }
+    const id = (bruto as { id?: unknown } | null)?.id;
+    resultados.set(
+      pos,
+      ehUuid(id)
+        ? await gravarRejeicao(id, bruto, camposDoBruto(bruto), "dado_invalido")
+        : { id: typeof id === "string" ? id : "", resultado: "rejeitada", motivo: "dado_invalido" },
+    );
+  }
+  validos.sort((a, b) => a.item.seq - b.item.seq);
+
+  for (const { pos, item, bruto } of validos) {
+    const ocorridoEm = horaCorrigida(new Date(item.ocorridoEm), desvioMs, agora);
+    const campos: Campos = { tipo: item.tipo, seq: item.seq, ocorridoEm };
+    const rejeita = async (motivo: MotivoRejeicao) => {
+      for (const id of idsCriados(item)) rejeitados.add(id);
+      return gravarRejeicao(item.id, bruto, campos, motivo);
+    };
+
+    const visto = await banco((tx) => resultadoGravado(tx, item.id));
+    if (visto) {
+      if (visto.resultado === "rejeitada") for (const id of idsCriados(item)) rejeitados.add(id);
+      resultados.set(pos, visto);
+      continue;
+    }
+
+    if (vinculo.revogadoEm && ocorridoEm.getTime() >= vinculo.revogadoEm.getTime()) {
+      resultados.set(pos, await rejeita("tablet_revogado"));
+      continue;
+    }
+
+    try {
+      const aplicada = await banco(async (tx) => {
+        const [novo] = await tx
+          .insert(operacaoTablet)
+          .values({
+            id: item.id,
+            tabletId: vinculo.tabletId,
+            vinculoId: vinculo.vinculoId,
+            setorId,
+            ...campos,
+            recebidoEm: agora,
+            resultado: "aplicada",
+            payload: bruto,
+          })
+          .onConflictDoNothing({ target: operacaoTablet.id })
+          .returning({ id: operacaoTablet.id });
+        // Outro envio do mesmo item chegou junto: vale o resultado dele.
+        if (!novo) throw new JaProcessado();
+        return aplicarOperacao(tx, item, { setorId, tabletId: vinculo.tabletId, agora, ocorridoEm, desvioMs, rejeitados });
+      });
+      for (const tag of aplicada.invalidar) invalidar.add(tag);
+      resultados.set(pos, { id: item.id, resultado: "aplicada" });
+    } catch (erro) {
+      if (erro instanceof OperacaoRejeitada) {
+        resultados.set(pos, await rejeita(erro.motivo));
+      } else if (erro instanceof JaProcessado) {
+        const gravado = await banco((tx) => resultadoGravado(tx, item.id));
+        resultados.set(pos, gravado ?? { id: item.id, resultado: "aplicada" });
+      } else {
+        throw erro;
+      }
+    }
+  }
+
+  // Último acesso (no máximo 1×/min) e versão do app do aparelho.
+  const appVersao = env.appVersao ?? vinculo.appVersao;
+  if (!vinculo.revogadoEm && (deveAtualizarAcesso(vinculo.ultimoAcessoEm, agora) || appVersao !== vinculo.appVersao)) {
+    await banco((tx) =>
+      tx.update(tabletVinculo).set({ ultimoAcessoEm: agora, appVersao }).where(eq(tabletVinculo.id, vinculo.vinculoId)),
+    );
+  }
+
+  const versao = await banco((tx) => versaoAtual(tx, setorId));
+  const corpo: RespostaSync = {
+    resultados: env.itens.map((_, pos) => resultados.get(pos)!),
+    agoraServidor: agora.toISOString(),
+    versao: versaoDoSetor(diaDe(agora), versao),
+  };
+  if (vinculo.revogadoEm) {
+    return { status: 401, corpo: { ...corpo, erro: "tablet_revogado" }, invalidar: [...invalidar] };
+  }
+  return { status: 200, corpo, invalidar: [...invalidar] };
+}

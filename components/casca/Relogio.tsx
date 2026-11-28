@@ -4,20 +4,26 @@ import { useEffect, useState } from "react";
 
 import { formatarData, formatarHora } from "@/lib/formatar";
 
-// Relógio da Área: "Terça, 03/11 · 15:36" no fuso da fábrica. Vazio no servidor (a hora não entra
-// no shell estático) e preenchido ao montar; muda na virada de cada minuto.
+// Relógio do aparelho no fuso da fábrica (SCRUM-40 e SCRUM-45). Vazio no servidor (a hora não entra no
+// shell estático) e preenchido logo ao montar; muda sozinho na virada de cada minuto.
+// Formatos: "Terça, 03/11 · 15:36" (Área), "15:36" (barra do operador), "Terça, 03/11" (data da barra).
+
+export type FormatoRelogio = "data-hora" | "hora" | "data";
 
 export type RelogioProps = {
+  formato?: FormatoRelogio;
   /** Galeria: texto fixo, sem relógio andando. */
   fixo?: string;
   className?: string;
 };
 
-export function textoDoRelogio(agora: Date): string {
+export function textoDoRelogio(agora: Date, formato: FormatoRelogio = "data-hora"): string {
+  if (formato === "hora") return formatarHora(agora);
+  if (formato === "data") return formatarData(agora);
   return `${formatarData(agora)} · ${formatarHora(agora)}`;
 }
 
-export function Relogio({ fixo, className }: RelogioProps) {
+export function Relogio({ formato = "data-hora", fixo, className }: RelogioProps) {
   const [agora, setAgora] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -33,7 +39,7 @@ export function Relogio({ fixo, className }: RelogioProps) {
     return () => clearTimeout(proximo);
   }, [fixo]);
 
-  const texto = fixo ?? (agora ? textoDoRelogio(agora) : "");
+  const texto = fixo ?? (agora ? textoDoRelogio(agora, formato) : "");
   return (
     <time dateTime={agora?.toISOString()} className={className}>
       {texto}

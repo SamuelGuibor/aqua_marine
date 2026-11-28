@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinoDoProxy } from "./destino";
+import { acessoAoSetor, destinoDoProxy } from "./destino";
 
 const sem = { temSessao: false, temTablet: false };
 const rh = { temSessao: true, papel: "rh", temTablet: false };
@@ -36,5 +36,41 @@ describe("destinoDoProxy", () => {
     expect(destinoDoProxy("/rh/agora", rh)).toBeNull();
     expect(destinoDoProxy("/configurar-tablet", rh)).toBeNull();
     expect(destinoDoProxy("/administrar", rh)).toBeNull();
+  });
+});
+
+describe("fábrica (SCRUM-45)", () => {
+  it("/fabrica abre com sessão ou com tablet; sem nenhum dos dois vai para /entrar (CA1)", () => {
+    for (const caminho of ["/fabrica", "/fabrica/injetora", "/fabrica/montagem/historico"]) {
+      expect(destinoDoProxy(caminho, sem)).toBe("/entrar");
+      expect(destinoDoProxy(caminho, { ...sem, temTablet: true })).toBeNull();
+      expect(destinoDoProxy(caminho, rh)).toBeNull();
+    }
+    expect(destinoDoProxy("/fabricante", sem)).toBeNull();
+  });
+
+  const rota = (s: string) => `/fabrica/${s}`;
+  const tabletInj = { setorId: "inj", modo: "setor" as const };
+
+  it("tablet do setor registra; em outro setor vai para o dele, mesmo com sessão (CA1)", () => {
+    expect(acessoAoSetor("inj", { tablet: tabletInj, temSessao: false }, rota)).toEqual({ modo: "registrar" });
+    expect(acessoAoSetor("mon", { tablet: tabletInj, temSessao: false }, rota)).toEqual({
+      modo: "redirecionar",
+      destino: "/fabrica/inj",
+    });
+    expect(acessoAoSetor("mon", { tablet: tabletInj, temSessao: true }, rota)).toMatchObject({ modo: "redirecionar" });
+  });
+
+  it("sessão sem tablet, ou tablet da TV, só lê; nenhum dos dois vai para /entrar (CA2)", () => {
+    for (const setor of ["inj", "mon", "tes"]) {
+      expect(acessoAoSetor(setor, { tablet: null, temSessao: true }, rota)).toEqual({ modo: "leitura" });
+      expect(acessoAoSetor(setor, { tablet: { setorId: null, modo: "tv" }, temSessao: false }, rota)).toEqual({
+        modo: "leitura",
+      });
+      expect(acessoAoSetor(setor, { tablet: null, temSessao: false }, rota)).toEqual({
+        modo: "redirecionar",
+        destino: "/entrar",
+      });
+    }
   });
 });

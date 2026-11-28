@@ -26,6 +26,7 @@ import {
   valorDoSetor,
 } from "../dominio/producao";
 import type { SetorId } from "../dominio/tablets";
+import { versaoDoSetor } from "../dominio/setor-estado";
 import { diaDe } from "../dominio/tempo";
 import {
   type Leitor,
@@ -225,7 +226,7 @@ export type DadosDoSetor = {
   montagem: readonly { mesaId: string | null; operadoraId: string | null; placas: number }[];
 };
 
-export const versaoDoSetor = (dia: string, versao: number) => `${dia}:${versao}`;
+export { versaoDoSetor };
 
 export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
   const bruto = valorDoSetor(d.setorId, d.linhasDoDia);

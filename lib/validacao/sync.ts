@@ -1,0 +1,98 @@
+// Formato do envio da fila do tablet (POST /api/tablet/sync, SCRUM-38 e SCRUM-44).
+// Síntese de dados §5.2. Compartilhado com o cliente (a fila do SCRUM-86 monta os itens com estes tipos):
+// sem `next/*` e sem banco.
+import { z } from "zod";
+
+import { TIPOS_REGISTRO, type TipoRegistro } from "../dominio/producao";
+
+/** Itens por envio. */
+export const MAX_ITENS_POR_ENVIO = 100;
+
+const instante = z.iso.datetime({ offset: true });
+const setor = z.enum(["inj", "mon", "tes"]);
+const dia = z.iso.date();
+
+export const dadosRegistro = z.object({
+  /** Id da linha de `registro_producao`, gerado no aparelho. */
+  registroId: z.uuid(),
+  tipoRegistro: z.enum(TIPOS_REGISTRO as [TipoRegistro, ...TipoRegistro[]]),
+  quantidade: z.union([z.literal(1), z.literal(-1)]),
+  natureza: z.enum(["toque", "ajuste"]),
+  /** Injetora e Teste: o lote que o aparelho tinha aberto. */
+  loteId: z.uuid().optional(),
+  medidaId: z.number().int().positive(),
+  /** Só Montagem. */
+  mesaId: z.uuid().optional(),
+  /** Só `tes_pacote`. */
+  placasNoPacote: z.number().int().optional(),
+});
+
+export const dadosDesfazer = z.object({
+  registroId: z.uuid(),
+  alvoId: z.uuid(),
+});
+
+export const dadosFecharLote = z.object({
+  loteId: z.uuid(),
+  novoLoteId: z.uuid(),
+  novaMedidaId: z.number().int().positive(),
+});
+
+export const dadosFecharJornada = z.object({
+  dia,
+  confirmouZero: z.boolean().default(false),
+});
+
+const base = {
+  /** Id do item (UUID v7 do aparelho) = `operacao_tablet.id`. */
+  id: z.uuid(),
+  /** Ordem local do aparelho. */
+  seq: z.number().int().nonnegative(),
+  setor,
+  /** Hora do toque no relógio do aparelho. */
+  ocorridoEm: instante,
+};
+
+export const itemFila = z.discriminatedUnion("tipo", [
+  z.object({ ...base, tipo: z.literal("registro"), dados: dadosRegistro }),
+  z.object({ ...base, tipo: z.literal("registro.desfazer"), dados: dadosDesfazer }),
+  z.object({ ...base, tipo: z.literal("lote.fechar"), dados: dadosFecharLote }),
+  z.object({ ...base, tipo: z.literal("jornada.fechar"), dados: dadosFecharJornada }),
+]);
+
+export type ItemFila = z.infer<typeof itemFila>;
+export type TipoItem = ItemFila["tipo"];
+export type DadosRegistro = z.infer<typeof dadosRegistro>;
+
+/** Os itens ficam `unknown` aqui: cada um é validado sozinho, e um item ruim não derruba o envio. */
+export const envelopeSync = z.object({
+  enviadoEm: instante,
+  appVersao: z.string().max(64).optional(),
+  itens: z.array(z.unknown()).max(MAX_ITENS_POR_ENVIO),
+});
+
+export type EnvelopeSync = z.infer<typeof envelopeSync>;
+
+/** Por que um item foi rejeitado (`operacao_tablet.motivo_rejeicao`). */
+export type MotivoRejeicao =
+  | "dado_invalido"
+  | "outro_setor"
+  | "tablet_revogado"
+  | "depende_de_rejeitada"
+  | "sem_saldo"
+  | "lote_fechado"
+  | "mesa_sem_configuracao"
+  | "ja_desfeito"
+  | "falta_confirmar_zero";
+
+export type ResultadoItem =
+  | { id: string; resultado: "aplicada" }
+  | { id: string; resultado: "rejeitada"; motivo: MotivoRejeicao };
+
+export type RespostaSync = {
+  resultados: ResultadoItem[];
+  /** Hora do servidor (ISO), para o aparelho medir o próprio relógio. */
+  agoraServidor: string;
+  /** `AAAA-MM-DD:versao` do setor, o mesmo de `/api/tablet/estado`. */
+  versao: string;
+};

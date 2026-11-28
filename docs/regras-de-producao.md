@@ -2,6 +2,7 @@
 
 "Um número, um valor": toda conta de produção mora em `lib/dominio/`, em funções puras
 (sem banco, `next/*`, rede, relógio ou API de navegador), usadas pelo servidor e pelo tablet offline.
+A exceção é a porta de escrita (fim deste arquivo): recebe o `tx` da transação, mas também não importa o Next.
 Vazio ("—" na tela) é `null`. Percentuais saem como número (`86.3`); a tela formata.
 
 ## `tempo.ts`
@@ -75,6 +76,29 @@ Montagem e Teste do Desempenho: 1.696 → 339 / 265 / 6.784; 1.440 → 288 / 282
 | `porOperadora` | total, % do dia e ritmo por operadora, decrescente; ignora linha sem operadora/medida | 44 → 35% · 22/h em 120 min |
 | `totalMontagem` | soma das operadoras | 31 + 21 + 44 + 31 = 127 |
 | `operadorasSemMesa` | produção hoje e nenhuma mesa atual | — |
+
+## `lotes.ts` (contas puras do toque)
+| Conta | Fórmula | Exemplo (teste) |
+|---|---|---|
+| `contaDoToque` | placas e ciclos gravados no toque, com o sinal | `inj_boa2` +1 → 1 placa, 2 ciclos; `tes_pacote` −1 com 8 → −8 placas |
+| `desvioDoRelogio` | servidor − aparelho, só acima de 2 min | 10 min atrasado → 600.000 ms; 119 s → `null` |
+| `horaCorrigida` | hora do toque + desvio, nunca depois do agora do servidor | — |
+| `motivoAoFecharLote` | medida nova = `troca_medida`; mesma = `manual` | 2 → 3: `troca_medida` |
+
+## Porta de escrita (com o `tx`)
+
+`aplicar-operacao.ts`, `lotes.ts` (parte de baixo), `jornada.ts` e `setor-estado.ts` recebem o `tx` da transação
+(Neon na rota, PGlite no teste) e não importam o Next. São a única porta de escrita da produção:
+
+| Função | Quem chama | O que faz |
+|---|---|---|
+| `sincronizar(banco, { token, corpo })` | `POST /api/tablet/sync` (SCRUM-38) | vínculo (inclusive revogado), relógio, um item por transação em ordem de `seq`, idempotência por `operacao_tablet`, dependentes |
+| `aplicarOperacao(tx, item, ctx)` | `sincronizar`; depois `POST /api/pulsos` (SCRUM-88) | `registro`, `registro.desfazer`, `lote.fechar`, `jornada.fechar`; regra que recusa lança `OperacaoRejeitada` |
+| `fecharJornada(tx, …)` | `jornada.fechar` e o cron (SCRUM-44) | fecha o lote aberto (`fim_do_dia`) e o dia; total zero exige `confirmouZero` (manual) |
+| `fecharDiasAbertos(banco, agora)` | `GET /api/cron/fechar-dia` | fecha toda jornada aberta de dia anterior com a hora do último registro |
+
+Motivos de rejeição (`operacao_tablet.motivo_rejeicao`): `dado_invalido`, `outro_setor`, `tablet_revogado`,
+`depende_de_rejeitada`, `sem_saldo`, `lote_fechado`, `mesa_sem_configuracao`, `ja_desfeito`, `falta_confirmar_zero`.
 
 ## Divergências com o protótipo
 - **Esperado até ontem**: o protótipo mostra 24% (5 dias com produção ÷ 21); a regra decidida no card é
