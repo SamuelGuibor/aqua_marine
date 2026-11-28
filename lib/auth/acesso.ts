@@ -130,7 +130,8 @@ function cookieDaRequisicao(req: Request, nome: string): string | null {
   return null;
 }
 
-async function tokenDoAparelho(req?: Request): Promise<string | null> {
+/** O token do aparelho: `Authorization: Bearer` primeiro, depois o cookie `aquapulse_tablet`. */
+export async function tokenDoAparelho(req?: Request): Promise<string | null> {
   if (req) {
     return tokenDoCabecalho(req.headers.get("authorization")) ?? cookieDaRequisicao(req, COOKIE_TABLET);
   }

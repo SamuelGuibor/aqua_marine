@@ -53,3 +53,19 @@ export async function transacao<T>(
     await pool.end();
   }
 }
+
+/**
+ * Um Pool para várias transações na mesma requisição (o sync aplica cada item na sua transação).
+ * `fn` recebe um `banco` que abre uma transação por chamada; o Pool fecha no fim.
+ */
+export async function comPool<T>(
+  fn: (banco: <R>(tx: (tx: Transacao) => Promise<R>) => Promise<R>) => Promise<T>,
+): Promise<T> {
+  const pool = new Pool({ connectionString: urlDoBanco() });
+  try {
+    const db = criarDbEscrita(pool);
+    return await fn((corpo) => db.transaction(corpo));
+  } finally {
+    await pool.end();
+  }
+}
