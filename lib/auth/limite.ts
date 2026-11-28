@@ -1,7 +1,7 @@
 // Limite de tentativas por endereço: login (SCRUM-34) e vínculo de tablet (SCRUM-36).
 // Uma linha em `tentativa_acesso` por tentativa. A conta da janela é pura (`bloqueadoAte`);
 // a leitura e a escrita recebem o `tx`, para o teste rodar no PGlite.
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { tentativaAcesso } from "../db/schema";
 import type { Tx } from "./banco";
 
@@ -73,7 +73,13 @@ async function tentativasRecentes(tx: Tx, alvo: Alvo, chave: string, agora: Date
     .limit(erros * 20);
 }
 
+/**
+ * Confere o bloqueio e trava o endereço até o fim da transação. Sem a trava, pedidos em paralelo
+ * do mesmo endereço liam a mesma contagem antes de qualquer um gravar o erro e furavam o limite.
+ * Chame no começo da transação que depois grava a tentativa (`anotarTentativa`).
+ */
 export async function enderecoBloqueado(tx: Tx, alvo: Alvo, chave: string, agora = new Date()): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tentativa:${alvo}:${chave}`}))`);
   return estaBloqueado(await tentativasRecentes(tx, alvo, chave, agora), LIMITES[alvo], agora);
 }
 

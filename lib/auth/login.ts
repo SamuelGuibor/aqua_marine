@@ -11,6 +11,9 @@ import { anotarTentativa, chaveDoEndereco, enderecoBloqueado } from "./limite";
 
 export type Papel = "rh" | "admin";
 
+/** Acima disto a tentativa é recusada sem comparar (ninguém digita isso no tablet). */
+export const SENHA_MAXIMA = 256;
+
 export type UsuarioAutenticado = {
   id: string;
   nome: string;
@@ -42,7 +45,8 @@ export async function usuarioDaSenha(
   senha: string,
   excetoId?: string,
 ): Promise<UsuarioAutenticado | null> {
-  if (!senha) return null;
+  // Senha enorme custaria um argon2 longo por usuário ativo a cada tentativa: nem compara.
+  if (!senha || senha.length > SENHA_MAXIMA) return null;
   const ativos = await tx
     .select({
       id: usuario.id,
