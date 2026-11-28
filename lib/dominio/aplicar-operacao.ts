@@ -9,7 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import type { Ator } from "../auditoria/registrar-acao";
 import { registrarAcao } from "../auditoria/registrar-acao";
-import type { Tx } from "../auth/banco";
+import type { Banco, Tx } from "../auth/banco";
 import { hashDoToken } from "../auth/token-tablet";
 import { tagsDoDia } from "../cache/tags";
 import { medida, mesa, operacaoTablet, registroProducao, setorConfig, tablet, tabletVinculo } from "../db/schema";
@@ -386,8 +386,7 @@ function idsCriados(item: ItemFila): string[] {
 // sincronizar (o envio inteiro)
 // ---------------------------------------------------------------------------
 
-/** Abre uma transação e roda `fn` nela. Na rota é o Pool do Neon; no teste, o PGlite. */
-export type Banco = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+export type { Banco };
 
 export type VinculoDoToken = {
   vinculoId: string;

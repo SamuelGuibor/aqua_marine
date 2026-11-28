@@ -4,12 +4,15 @@
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 
 import { registrarAcao, type Ator } from "../auditoria/registrar-acao";
-import type { Tx } from "../auth/banco";
+import type { Banco, Tx } from "../auth/banco";
+import { tagsDoDia } from "../cache/tags";
 import { jornada, lote, registroProducao, vProducaoDia } from "../db/schema";
 import { fecharLote, type Lote } from "./lotes";
 import { SEM_PRODUCAO, type TipoRegistro, valorDoSetor } from "./producao";
 import { rejeitar } from "./rejeicao";
+import { marcarMudanca, travarSetor } from "./setor-estado";
 import type { SetorId } from "./tablets";
+import { diaDe } from "./tempo";
 
 // ---------------------------------------------------------------------------
 // Regras puras
@@ -202,4 +205,48 @@ export async function ultimoRegistroDaJornada(tx: Pick<Tx, "select">, jornadaId:
     .from(registroProducao)
     .where(eq(registroProducao.jornadaId, jornadaId));
   return linha?.em ? new Date(linha.em) : null;
+}
+
+export type DiaFechado = { setorId: SetorId; dia: string; fechadaEm: string; comZero: boolean };
+
+/**
+ * Fechamento automático (cron diário, logo depois da meia-noite): fecha toda jornada ainda aberta de um dia
+ * anterior a hoje (em São Paulo), com `fechamento = 'automatico'` e a hora do último registro. Hoje nunca
+ * fecha. Rodar de novo não muda nada. Cada jornada na sua transação; devolve as tags a invalidar.
+ */
+export async function fecharDiasAbertos(
+  banco: Banco,
+  agora: Date = new Date(),
+): Promise<{ fechados: DiaFechado[]; invalidar: string[] }> {
+  const hoje = diaDe(agora);
+  const abertas = await banco((tx) => jornadasAbertasAntesDe(tx, hoje));
+  const fechados: DiaFechado[] = [];
+  const invalidar = new Set<string>();
+
+  for (const j of abertas) {
+    const setorId = j.setorId as SetorId;
+    const feito = await banco(async (tx) => {
+      await travarSetor(tx, setorId);
+      const em = horaDoFechamentoAutomatico(j.dia, await ultimoRegistroDaJornada(tx, j.id), j.abertaEm);
+      const r = await fecharJornada(tx, {
+        setorId,
+        dia: j.dia,
+        em,
+        fechamento: "automatico",
+        confirmouZero: true,
+        ator: { tipo: "sistema" },
+      });
+      if (!r.fechou) return null;
+      await marcarMudanca(tx, setorId, { agora });
+      const [{ comZero }] = await tx
+        .select({ comZero: jornada.fechadaComZero })
+        .from(jornada)
+        .where(eq(jornada.id, j.id));
+      return { setorId, dia: j.dia, fechadaEm: em.toISOString(), comZero };
+    });
+    if (!feito) continue;
+    fechados.push(feito);
+    for (const tag of tagsDoDia(setorId, j.dia)) invalidar.add(tag);
+  }
+  return { fechados, invalidar: [...invalidar] };
 }
