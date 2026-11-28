@@ -7,6 +7,8 @@ export const ACOES = [
   "tablet.codigo_regenerado",
   "tablet.vinculado",
   "tablet.desvinculado",
+  "tablet.editado",
+  "tablet.arquivado",
   "meta.alterada",
   "dias_uteis.alterados",
   "pausa.classificada",
@@ -27,9 +29,12 @@ export const ACOES = [
   "registro.corrigido",
   "dia.lancado",
   "exportacao.gerada",
+  "usuario.criado",
   "usuario.senha_trocada",
+  "usuario.desativado",
   "login.sucesso",
   "login.recusado",
+  "login.saida",
 ] as const;
 
 export type Acao = (typeof ACOES)[number];
