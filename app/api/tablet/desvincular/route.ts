@@ -19,7 +19,8 @@ export async function POST(req: Request) {
 
   const origem = origemDosCabecalhos(req.headers);
   await transacao((tx) => desvincularAparelho(tx, { aparelho, origem }));
-  revalidateTag("config:tablets", "max");
+  // Sem servir a lista velha: a próxima abertura de Admin › Tablets já mostra a situação nova.
+  revalidateTag("config:tablets", { expire: 0 });
 
   const resposta = Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   resposta.headers.append("Set-Cookie", `${COOKIE_TABLET}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);

@@ -31,7 +31,8 @@ export async function POST(req: Request) {
     return Response.json({ erro: resultado.erro }, { status: STATUS[resultado.erro], headers: { "Cache-Control": "no-store" } });
   }
 
-  revalidateTag("config:tablets", "max");
+  // Sem servir a lista velha: a próxima abertura de Admin › Tablets já mostra a situação nova.
+  revalidateTag("config:tablets", { expire: 0 });
   const resposta = Response.json(
     { token: resultado.token, tablet: resultado.tablet },
     { headers: { "Cache-Control": "no-store" } },
