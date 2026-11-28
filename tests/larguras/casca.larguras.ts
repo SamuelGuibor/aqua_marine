@@ -64,3 +64,29 @@ test("barra do setor · pílula de 60 caracteres corta com reticências sem muda
   if (janela.largura === 1280) expect(cortada).toBe(true);
   await expect(page.locator(`${barra} :text("Só leitura")`)).toBeVisible();
 });
+
+test("barra do setor · a situação curta aparece inteira em toda largura, inclusive em só leitura", async ({
+  page,
+}, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  for (const estado of ["padrao", "so-leitura", "sem-producao", "fechado"]) {
+    await abrirTela(page, "casca-operador", estado);
+    const cortada = await page
+      .locator(`${barra} [title] .truncate`)
+      .first()
+      .evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(cortada, `pílula cortada em ${estado}`).toBe(false);
+  }
+});
+
+test("cabeçalho de tela · 80 a 88 px do tablet para cima, com e sem subtítulo", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa || janela.largura < 768, "no celular a altura é automática");
+  for (const estado of ["padrao", "historico", "mesas", "subtitulo"]) {
+    await abrirTela(page, "cabecalho-tela", estado);
+    const altura = Math.round((await caixa(page, "header")).height);
+    expect(altura, `altura em ${estado}`).toBeGreaterThanOrEqual(80);
+    expect(altura, `altura em ${estado}`).toBeLessThanOrEqual(88);
+  }
+});

@@ -11,7 +11,8 @@ export type VistaCabecalhoTelaProps = Omit<CabecalhoTelaProps, "acoes"> & {
 };
 
 export function VistaCabecalhoTela({ acoes, ...cabecalho }: VistaCabecalhoTelaProps) {
-  const estilo = cabecalho.sobretitulo ? estiloDoSetor(cabecalho.sobretitulo.setor) : undefined;
+  const setor = cabecalho.sobretitulo?.setor;
+  const estilo = setor ? estiloDoSetor(setor) : undefined;
   return (
     <div className="casca-rola bg-fundo text-texto" style={estilo}>
       <CabecalhoTela

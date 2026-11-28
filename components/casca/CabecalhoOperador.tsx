@@ -16,7 +16,7 @@ import { Relogio } from "./Relogio";
 // Barra do setor (SCRUM-45), igual em Injetora, Montagem e Teste & Embalagem (docs/mapa/injetora.md §2.1).
 // Uma marcação só; o arranjo troca por CSS:
 // - celular: 2 linhas (voltar, setor e data, pílula à direita / "Pausar" e "Histórico" dividindo a largura e o
-//   relógio), margem 12 e 10 em cima e embaixo;
+//   relógio), margem 12 e 10 em cima e embaixo; em só leitura, a etiqueta numa 3ª linha;
 // - tablet (768): 1 linha que pode quebrar, sem sufixo e sem logo, margem 24;
 // - posto (1280): 1 linha de 68 px (com a borda), com o sufixo do setor e o logo 44 à direita.
 // "Pausar" e o voltar são encaixes: sem `aoPausar` o botão não aparece; `voltar` substitui o voltar padrão.
@@ -81,19 +81,23 @@ export function CabecalhoOperador({
         />
       </div>
 
-      <div className="ml-auto flex min-w-0 max-w-[50%] items-center gap-2 tablet:ml-0 tablet:max-w-full">
+      <div className="ml-auto flex min-w-0 max-w-[50%] items-center tablet:ml-0 tablet:max-w-full">
         <PilulaEstado
           estado={PILULA_DA_SITUACAO[situacao]}
           texto={textoSituacao}
           pulsando={situacao === "rodando"}
           className="tablet:text-15 posto:text-16"
         />
-        {somenteLeitura && (
+      </div>
+
+      {somenteLeitura && (
+        // No celular desce para uma linha própria, embaixo dos botões: a pílula fica com o espaço dela inteiro.
+        <div className="order-last flex basis-full tablet:order-none tablet:basis-auto">
           <span className="shrink-0 whitespace-nowrap rounded-full border border-borda-controle px-3 py-1 text-14 font-bold leading-tight text-texto-2">
             Só leitura
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="flex basis-full items-center gap-2.5 tablet:ml-auto tablet:basis-auto tablet:gap-3">
         {aoPausar && (

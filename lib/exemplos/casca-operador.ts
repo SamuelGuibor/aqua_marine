@@ -27,22 +27,34 @@ export const cascaOperador: Record<EstadoDe<"casca-operador">, VistaCascaOperado
 };
 
 export const cabecalhoTela: Record<EstadoDe<"cabecalho-tela">, VistaCabecalhoTelaProps> = {
-  padrao: { hrefVoltar: "/area", rotuloVoltar: "Voltar para Área", titulo: "Escolha o setor" },
+  // Textos dos quadros (docs/mapa/setores.md, hist-injetora.md e mesas.md, §2.1).
+  padrao: {
+    hrefVoltar: "/area",
+    rotuloVoltar: "Voltar para o início",
+    sobretitulo: { texto: "Fábrica" },
+    titulo: "Escolha o setor",
+  },
   historico: {
     hrefVoltar: "/fabrica/injetora",
-    rotuloVoltar: "Voltar para Injetora",
+    rotuloVoltar: "Voltar para a Injetora",
     sobretitulo: { setor: "inj", texto: "Histórico" },
-    titulo: "Dias anteriores",
-    subtitulo: "Placas boas, perdas e lotes de cada dia",
-    acoes: ["Baixar CSV"],
+    titulo: "Últimos 7 dias",
+    acoes: ["Exportar CSV"],
     voltar52: true,
   },
   mesas: {
     hrefVoltar: "/fabrica/montagem",
-    rotuloVoltar: "Voltar para Montagem",
-    sobretitulo: { setor: "mon" },
-    titulo: "Mesas",
-    subtitulo: "Quem está em cada mesa e em qual medida",
-    acoes: ["Operadoras", "+ Adicionar mesa"],
+    rotuloVoltar: "Voltar para a Montagem",
+    sobretitulo: { setor: "mon", texto: "Painel de mesas" },
+    titulo: "Total hoje: 127 placas · 6 mesas",
+    acoes: ["Operadoras"],
+  },
+  // Sem quadro: prova que o subtítulo opcional cabe nos 80 a 88 px.
+  subtitulo: {
+    hrefVoltar: "/area",
+    rotuloVoltar: "Voltar para o início",
+    sobretitulo: { setor: "tes", texto: "Configurar tablet" },
+    titulo: "Tablet Teste & Embalagem",
+    subtitulo: "Vinculado neste aparelho desde 03/11",
   },
 };

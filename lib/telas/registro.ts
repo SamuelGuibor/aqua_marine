@@ -126,7 +126,7 @@ export const TELAS = {
   },
   // Cabeçalho de tela (SCRUM-45) de Setores, Mesas e Históricos, numa casca "miolo que rola".
   "cabecalho-tela": {
-    estados: ["padrao", "historico", "mesas"],
+    estados: ["padrao", "historico", "mesas", "subtitulo"],
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
