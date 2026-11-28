@@ -2,6 +2,7 @@ import NextAuth, { type NextAuthRequest } from "next-auth";
 import { type NextFetchEvent, type NextMiddleware, type NextRequest, NextResponse } from "next/server";
 import { configBase } from "@/lib/auth/config";
 import { COOKIE_SESSAO, COOKIE_TABLET } from "@/lib/auth/cookies";
+import { destinoDoProxy } from "@/lib/auth/destino";
 
 // O único proxy.ts do projeto (o Next aceita só um).
 //
@@ -15,32 +16,20 @@ import { COOKIE_SESSAO, COOKIE_TABLET } from "@/lib/auth/cookies";
 // banco). A de verdade (usuário ativo, `senha_versao`, papel, token do tablet) é `exigir*` e
 // `paginaExige*` (lib/auth/acesso.ts), dentro de cada página, ação e rota.
 
-const PROTEGIDAS = ["/area", "/rh", "/admin", "/configurar-tablet"];
-
 // O Auth.js sem o provedor de senha: confere o cookie e o regrava com validade nova (12 h desde o
 // último uso). Sem AUTH_SECRET a sessão sai nula (falha fechada).
 const { auth } = NextAuth(configBase);
-
-const protegida = (caminho: string) =>
-  PROTEGIDAS.some((base) => caminho === base || caminho.startsWith(`${base}/`));
-
-const ir = (req: NextRequest, caminho: string) => NextResponse.redirect(new URL(caminho, req.url));
 
 // Tipado como middleware para o Auth.js escolher a forma de proxy (e não a de Route Handler).
 type Regras = (req: NextAuthRequest, evento: NextFetchEvent) => ReturnType<NextMiddleware>;
 
 const regras: Regras = (req) => {
-  const { pathname } = req.nextUrl;
-  const temSessao = Boolean(req.auth?.usuarioId);
-
-  if (pathname === "/") {
-    // Tablet vinculado: a página / confere o token no banco e manda para o setor dele.
-    if (req.cookies.has(COOKIE_TABLET)) return NextResponse.next();
-    return ir(req, temSessao ? "/area" : "/entrar");
-  }
-  if (pathname === "/entrar") return temSessao ? ir(req, "/area") : NextResponse.next();
-  if (protegida(pathname) && !temSessao) return ir(req, "/entrar");
-  return NextResponse.next();
+  const destino = destinoDoProxy(req.nextUrl.pathname, {
+    temSessao: Boolean(req.auth?.usuarioId),
+    papel: req.auth?.papel,
+    temTablet: req.cookies.has(COOKIE_TABLET),
+  });
+  return destino ? NextResponse.redirect(new URL(destino, req.url)) : NextResponse.next();
 };
 
 const lerSessao = auth(regras);
