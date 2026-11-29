@@ -1,4 +1,5 @@
 // Correção, lançamento e revisão de um registro (SCRUM-73) contra o banco das migrations, num PGlite em memória.
+import { getTableName } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { aplicarMigrations, novoBancoDeTeste } from "../db/pglite-teste";
@@ -146,6 +147,36 @@ describe("corrigir um registro no banco", () => {
     const total = await contar("registro_producao");
     expect(await aplicarCorrecao(tx, p, ctx())).toMatchObject({ ok: true, repetido: true });
     expect(await contar("registro_producao")).toBe(total);
+  });
+
+  it("o id repetido é conferido depois da trava do setor (dois envios simultâneos: repetido, não erro)", async () => {
+    // Anota a ordem das tabelas lidas: a trava (`setor_estado ... for update`) vem antes da busca do id.
+    const lidas: string[] = [];
+    const espiao = new Proxy(tx, {
+      get(alvo, nome, receptor) {
+        if (nome !== "select") return Reflect.get(alvo, nome, receptor);
+        return (...args: Parameters<Tx["select"]>) => {
+          const consulta = alvo.select(...args);
+          const from = consulta.from.bind(consulta);
+          return Object.assign(consulta, {
+            from: (t: Parameters<typeof from>[0]) => {
+              lidas.push(getTableName(t as Parameters<typeof getTableName>[0]));
+              return from(t);
+            },
+          });
+        };
+      },
+    });
+    const p = await pedidoDoRegistro("inj", "2026-11-05", (x) => (x.totais.inj![2].vazios += 1));
+    expect(await aplicarCorrecao(espiao, p, ctx())).toMatchObject({ ok: true, repetido: false });
+    expect(lidas.indexOf("setor_estado")).toBeGreaterThanOrEqual(0);
+    expect(lidas.indexOf("setor_estado")).toBeLessThan(lidas.indexOf("correcao_registro"));
+
+    // Dois envios ao mesmo tempo, cada um na sua transação: um grava, o outro volta "repetido".
+    const q = await pedidoDoRegistro("inj", "2026-11-05", (x) => (x.totais.inj![2].vazios += 1));
+    const rs = await Promise.all([1, 2].map(() => db.transaction((t) => aplicarCorrecao(t as unknown as Tx, q, ctx()))));
+    expect(rs.map((r) => r.ok && r.repetido).toSorted()).toEqual([false, true]);
+    expect(await contar(`correcao_registro where id = '${q.id}'`)).toBe(1);
   });
 
   it("sem mudança é recusado; dia de hoje também", async () => {

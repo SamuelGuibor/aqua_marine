@@ -45,11 +45,13 @@ export async function aplicarCorrecao(tx: Tx, p: PedidoCorrecao, ctx: ContextoCo
   if ((p.inicio && !HORA.test(p.inicio)) || (p.termino && !HORA.test(p.termino))) return { ok: false, erro: "horario_invalido" };
   if (p.inicio && p.termino && p.termino <= p.inicio) return { ok: false, erro: "horario_invalido" };
 
-  // O mesmo "Salvar" duas vezes (duplo clique, rede): a segunda não grava nada.
+  await travarSetor(tx, p.setorId);
+
+  // O mesmo "Salvar" duas vezes (duplo clique, rede): a segunda não grava nada. Depois da trava: dois envios
+  // simultâneos do mesmo id esperam um pelo outro e o segundo já vê o primeiro (repetido, não erro de chave).
   const [ja] = await tx.select({ tipo: correcaoRegistro.tipo }).from(correcaoRegistro).where(eq(correcaoRegistro.id, p.id));
   if (ja) return { ok: true, tipo: ja.tipo === "lancamento" ? "lancamento" : "correcao", repetido: true, mexeuEmPacotes: false, invalidar: [] };
 
-  await travarSetor(tx, p.setorId);
   const ator: Ator = { tipo: "usuario", usuarioId: ctx.usuarioId };
 
   const medidas = await tx.select({ id: medida.id, comprimentoM: medida.comprimentoM }).from(medida);
