@@ -152,3 +152,125 @@ test("RH sem sessão · qualquer /rh/** leva a /entrar (66 CA1)", async ({ page 
     await expect(page, rota).toHaveURL(/\/entrar$/);
   }
 });
+
+// ---------------------------------------------------------------------------
+// RH · Agora (SCRUM-67): linha de produção, números, filtro e estados
+// ---------------------------------------------------------------------------
+
+const etapa = (page: Page, setor: string) => page.locator(`[data-etapa="${setor}"] button`);
+
+test("Agora · os números do protótipo nas etapas e nos números de hoje (67 CA1)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-agora", "padrao");
+  await expect(etapa(page, "inj")).toHaveAttribute(
+    "aria-label",
+    "Injetora: 76 placas boas de 270, 28% da meta do dia. Rodando. Ver Injetora.",
+  );
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-label", /^Montagem: 161 placas montadas de 270, 60% da meta do dia\./);
+  await expect(etapa(page, "tes")).toHaveAttribute(
+    "aria-label",
+    /^Teste e Embalagem: 120 placas embaladas de 270, 44% da meta do dia, 12 pacotes; 139 testadas, 86,3% aprovadas\. Pausado · café · 4 min\./,
+  );
+  const numeros = page.getByRole("region", { name: "Números de hoje" });
+  await expect(numeros).toContainText("513,5");
+  await expect(numeros).toContainText("96,2%");
+  await expect(numeros).toContainText("86,3%");
+  await expect(numeros).toContainText("Estoque 3 m");
+  await expect(page.getByText("atualizado 09:49:57")).toBeVisible();
+  await expect(page.getByRole("button", { name: /% da meta · 270 por dia/ })).toBeVisible();
+});
+
+test("Agora · arranjo das etapas por largura e nome curto no tablet (67 CA8)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-agora", "padrao");
+  const [a, b, c] = await Promise.all(["inj", "mon", "tes"].map((s) => caixa(page, `[data-etapa="${s}"]`)));
+  if (janela.largura >= 768) {
+    expect(Math.abs(a.y - c.y)).toBeLessThan(2);
+    expect(b.x).toBeGreaterThan(a.x + a.width);
+  } else {
+    expect(b.y).toBeGreaterThan(a.y + a.height);
+    expect(c.y).toBeGreaterThan(b.y + b.height);
+  }
+  const curto = page.locator('[data-etapa="tes"]').getByText("TESTE & EMB.", { exact: true });
+  const longo = page.locator('[data-etapa="tes"]').getByText("TESTE & EMBALAGEM", { exact: true });
+  if (janela.largura >= 768 && janela.largura < 1200) {
+    await expect(curto).toBeVisible();
+    await expect(longo).toBeHidden();
+  } else {
+    await expect(longo).toBeVisible();
+    await expect(curto).toBeHidden();
+  }
+  // Chips e faixa de teste: só do tablet para cima (no celular ficam no resumo da tela cheia).
+  const chip = page.locator('[data-etapa="tes"]').getByText("pacotes", { exact: true });
+  if (janela.largura >= 768) await expect(chip).toBeVisible();
+  else await expect(chip).toBeHidden();
+});
+
+test("Agora · tocar na etapa marca e tocar de novo desmarca; a dica abre uma por vez (67 CA7)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa || janela.largura < 768, "no celular a etapa abre a tela cheia (SCRUM-68)");
+  await abrirTela(page, "rh-agora", "padrao");
+  await etapa(page, "mon").click();
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-pressed", "true");
+  await expect(etapa(page, "inj")).toHaveAttribute("aria-pressed", "false");
+  await etapa(page, "mon").click();
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-pressed", "false");
+
+  const area = page.getByRole("button", { name: /^Área hoje, como é calculado/ });
+  const efi = page.getByRole("button", { name: /^Eficiência injetora, como é calculado/ });
+  await area.click();
+  await expect(area).toHaveAttribute("aria-expanded", "true");
+  await efi.click();
+  await expect(efi).toHaveAttribute("aria-expanded", "true");
+  await expect(area).toHaveAttribute("aria-expanded", "false");
+  await efi.click();
+  await expect(efi).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Agora · filtro de medida 2 m: etapas, chips e estoque (67 CA5)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-agora", "padrao");
+  if (janela.largura >= 768) {
+    await page.getByRole("button", { name: "2 m", exact: true }).click();
+    await expect(page.getByRole("button", { name: "2 m", exact: true })).toHaveAttribute("aria-pressed", "true");
+  } else {
+    await page.getByRole("button", { name: "Filtros" }).click();
+    const folha = page.getByRole("dialog", { name: "Filtros" });
+    await folha.getByRole("button", { name: "2 m · 1 m²" }).click();
+    await expect(folha.getByRole("button", { name: "2 m · 1 m²" })).toHaveAttribute("aria-pressed", "true");
+    await folha.getByRole("button", { name: "Ver resultado" }).click();
+    await expect(folha).toBeHidden();
+    await expect(page.getByRole("button", { name: "Tirar filtro 2 m" })).toBeVisible();
+  }
+  await expect(etapa(page, "inj")).toHaveAttribute("aria-label", /^Injetora: 0 placas boas de 270, 0% da meta do dia/);
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-label", /^Montagem: 44 placas montadas de 270, 16%/);
+  if (janela.largura >= 768) await expect(page.locator('[data-etapa="inj"]').getByText("sem 2 m")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Números de hoje" })).toContainText("Estoque 2 m");
+  if (janela.largura < 768) {
+    await page.getByRole("button", { name: "Tirar filtro 2 m" }).click();
+    await expect(etapa(page, "inj")).toHaveAttribute("aria-label", /^Injetora: 76 placas boas/);
+  }
+});
+
+test("Agora · acima da meta o anel mostra o % real (67 CA6) e a falha para o ponto", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-agora", "meta-batida");
+  await expect(page.locator('[data-etapa="inj"] [role="img"]').first()).toHaveAttribute("aria-label", /302 de 270/);
+  await expect(page.locator('[data-etapa="inj"]').getByText("112%")).toBeVisible();
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-label", /Parado há 12 min · sem motivo/);
+
+  await abrirTela(page, "rh-agora", "sem-atualizar");
+  await expect(page.getByText("sem atualizar desde 09:49:57")).toBeVisible();
+  await expect(page.locator('[data-ao-vivo="parado"]')).toHaveCount(1);
+});
+
+test("Agora · com prefers-reduced-motion o ponto não pulsa (67 CA7)", async ({ page }, info) => {
+  test.skip(info.project.name !== "pc", "uma janela basta");
+  await abrirTela(page, "rh-agora", "padrao");
+  const ponto = page.locator('[data-ao-vivo="vivo"] > span').first();
+  await expect(ponto).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(ponto).toHaveCSS("animation-name", "pulso-ao-vivo");
+});

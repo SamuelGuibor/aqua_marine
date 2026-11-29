@@ -3,10 +3,12 @@
 // · 21), Maiara (Mesa 3 · 3 m · 54), Maria (Mesa 4 · 3 m · 39), Daniel (sem mesa · 3 m · 3); Mesas 5 e 6 vagas.
 // Teste & Embalagem 3 m: 12 pacotes (120 embaladas), 7 caninho, 12 cabeçote; pausado no café há 4 min. Estoque 3 m:
 // 384 pacotes. Sem banco: a galeria, os testes das contas e o teste de integração (que grava o mesmo dia no PGlite).
+import type { GaleriaAgoraProps } from "@/components/vistas/GaleriaAgora";
 import type { ResumoSetor } from "@/lib/consultas/agora";
 import type { AgoraRH, DetalheAgora, LinhaDoAgora } from "@/lib/consultas/agora-rh";
 import { pctBarra, pctMeta } from "@/lib/dominio/metas";
 import type { SetorId } from "@/lib/dominio/tablets";
+import type { EstadoDe } from "@/lib/telas/registro";
 
 export const DIA_EXEMPLO = "2026-11-10";
 /** 09:49:57 em São Paulo. */
@@ -227,3 +229,33 @@ export function agoraNoLimite(): AgoraRH {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Estados da galeria (lib/telas/registro.ts, "rh-agora")
+// ---------------------------------------------------------------------------
+
+
+const base = (dados: AgoraRH | null, extra: Partial<GaleriaAgoraProps> = {}): GaleriaAgoraProps => ({
+  dados,
+  falhou: false,
+  lidoEm: AGORA_EXEMPLO,
+  medida: null,
+  setor: null,
+  relogioFixo: RELOGIO_EXEMPLO,
+  ...extra,
+});
+
+export const rhAgora: Record<EstadoDe<"rh-agora">, GaleriaAgoraProps> = {
+  padrao: base(agoraDeExemplo()),
+  "sem-producao": base(agoraSemProducao()),
+  "medida-2": base(agoraDeExemplo(), { medida: 2 }),
+  "medida-3": base(agoraDeExemplo(), { medida: 3 }),
+  "meta-batida": base(agoraMetaBatida()),
+  "metas-diferentes": base(agoraMetasDiferentes()),
+  dica: base(agoraDeExemplo(), { dicaInicial: "area" }),
+  folha: base(agoraDeExemplo(), { medida: 3, folhaInicial: true }),
+  "sem-atualizar": base(agoraDeExemplo(), { falhou: true }),
+  carregando: base(null, { lidoEm: null }),
+  erro: base(null, { lidoEm: null, falhou: true }),
+  limite: base(agoraNoLimite()),
+};
