@@ -193,6 +193,7 @@ const DESENHOS = {
       <circle cx="19" cy="12" r="1" />
     </>
   ),
+  baixar: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   escudo: <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z" />,
   wifi: (
     <>

@@ -232,6 +232,19 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
+  // [tela: historicos]
+  // Históricos (SCRUM-63, 64, 65), quadros Tela-HistInjetora/HistMontagem/HistTeste-*. Casca "miolo que rola": em pc,
+  // tablet-h e tablet-v a página não rola (cabeçalho, filtros e resumo parados; só a lista de dias rola).
+  "hist-injetora": {
+    estados: ["padrao", "medida-3m", "medida-sem-dia", "sem-dias", "hoje", "exportado", "fechado", "carregando", "erro"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [
+      {
+        seletor: '[data-alvo="medida-do-dia"]',
+        motivo: "Segmentado `Por medida` do dia com 44 px em todas as larguras (tabela por largura do SCRUM-63).",
+      },
+    ],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
