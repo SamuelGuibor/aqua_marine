@@ -48,6 +48,9 @@ import { rhNavegacao } from "@/lib/exemplos/rh-navegacao";
 // [importa: rh-agora]
 import { GaleriaAgora } from "@/components/vistas/GaleriaAgora";
 import { rhAgora } from "@/lib/exemplos/rh-agora";
+// [importa: rh-pedidos]
+import { GaleriaPedidos } from "@/components/vistas/GaleriaPedidos";
+import { rhPedidos } from "@/lib/exemplos/rh-pedidos";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -118,4 +121,7 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   // [vista: rh-agora]
   // key: trocar de estado recomeça o filtro, o foco, a folha e a dica.
   "rh-agora": (estado) => <GaleriaAgora key={estado} {...rhAgora[estado as EstadoDe<"rh-agora">]} />,
+  // [vista: rh-pedidos]
+  // key: trocar de estado recomeça o filtro, a OP aberta, os painéis, a busca e a dica.
+  "rh-pedidos": (estado) => <GaleriaPedidos key={estado} {...rhPedidos[estado as EstadoDe<"rh-pedidos">]} />,
 };

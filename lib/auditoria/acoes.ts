@@ -35,6 +35,9 @@ export const ACOES = [
   "login.sucesso",
   "login.recusado",
   "login.saida",
+  // SCRUM-75 (Editar e cancelar OP).
+  "op.editada",
+  "op.cancelada",
 ] as const;
 
 export type Acao = (typeof ACOES)[number];

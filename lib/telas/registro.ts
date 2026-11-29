@@ -305,6 +305,34 @@ export const TELAS = {
     naoRola: [],
     excecoesDeToque: [],
   },
+  // [tela: rh-pedidos]
+  // RH · Pedidos e estoque (SCRUM-74, 75 e 76), quadros RH2-Pedidos-*. A página rola em todas as janelas; com a OP
+  // aberta (ou um formulário) o painel rola por dentro e a página de trás continua do tamanho dela.
+  "rh-pedidos": {
+    estados: [
+      "padrao",
+      "medida-3",
+      "medida-4",
+      "dica",
+      "folha",
+      "op-aberta",
+      "expedir",
+      "nova-op",
+      "editar-op",
+      "minimos",
+      "ajuste",
+      "varias-ops",
+      "op-parcial",
+      "busca-vazia",
+      "aba-abertas",
+      "vazio",
+      "carregando",
+      "erro",
+      "limite",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
