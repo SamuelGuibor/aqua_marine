@@ -24,9 +24,16 @@ import type { EstadoDe, NomeDeTela } from "@/lib/telas/registro";
 import { VistaSetores } from "@/components/vistas/VistaSetores";
 import { setores } from "@/lib/exemplos/setores";
 // [importa: injetora]
+import { VistaInjetoraDeExemplo } from "@/components/vistas/VistaInjetora";
+import { injetora } from "@/lib/exemplos/injetora";
 // [importa: teste]
+import { VistaTesteDeExemplo } from "@/components/vistas/VistaTeste";
+import { teste } from "@/lib/exemplos/teste";
 // [importa: montagem]
+import { GaleriaMesas, GaleriaMontagem } from "@/components/vistas/GaleriaMontagem";
+import { montagem } from "@/lib/exemplos/montagem";
 // [importa: mesas]
+import { mesas } from "@/lib/exemplos/mesas";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -75,7 +82,15 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   // [vista: setores]
   setores: comExemplos(VistaSetores, setores),
   // [vista: injetora]
+  // key: trocar de estado recomeça a confirmação e os toques locais.
+  injetora: (estado) => (
+    <VistaInjetoraDeExemplo key={estado} {...injetora[estado as EstadoDe<"injetora">]} />
+  ),
   // [vista: teste]
+  teste: (estado) => <VistaTesteDeExemplo key={estado} {...teste[estado as EstadoDe<"teste">]} />,
   // [vista: montagem]
+  // key: trocar de estado recomeça o estado local (+1, −1, Fechar dia).
+  montagem: (estado) => <GaleriaMontagem key={estado} {...montagem[estado as EstadoDe<"montagem">]} />,
   // [vista: mesas]
+  mesas: (estado) => <GaleriaMesas key={estado} {...mesas[estado as EstadoDe<"mesas">]} />,
 };

@@ -141,9 +141,48 @@ export const TELAS = {
     excecoesDeToque: [],
   },
   // [tela: injetora]
+  // Injetora · operador (SCRUM-49, 50 e 52), quadros Tela-Injetora-*. Cabe sem rolar em pc, tablet-h e tablet-v,
+  // inclusive com a confirmação de lote aberta (embutida no cartão); no celular a página rola.
+  injetora: {
+    estados: ["padrao", "confirmacao", "novo-lote", "meta-batida", "sem-registro", "dia-fechado", "so-leitura", "recusa", "limite"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
   // [tela: teste]
+  // Teste & Embalagem · operador (SCRUM-56, 57 e 59), quadros Tela-Teste-*. Cabe sem rolar em pc, tablet-h e
+  // tablet-v, inclusive com a confirmação de pacote aberta; no celular a página rola.
+  teste: {
+    estados: [
+      "padrao",
+      "confirmacao",
+      "novo-pacote",
+      "meta-batida",
+      "abaixo-da-meta",
+      "sem-registro",
+      "dia-fechado",
+      "so-leitura",
+      "limite",
+    ],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
   // [tela: montagem]
+  // Montagem (SCRUM-54), quadros Tela-Montagem-*. Com até 3 raias cabe sem rolar em pc, tablet-h e tablet-v (CA8);
+  // com 4 operadoras cada raia mantém os 150 px e a página rola (decisão do card).
+  montagem: {
+    estados: ["padrao", "meta-batida", "sem-mesa", "quatro-operadoras", "dia-fechado", "so-leitura"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    naoRolaPorEstado: { "quatro-operadoras": [] },
+    excecoesDeToque: [],
+  },
   // [tela: mesas]
+  // Painel de Mesas (SCRUM-53) e gaveta de Operadoras (SCRUM-55), quadros Tela-Mesas-*. Casca "miolo que rola": a
+  // página não rola em pc, tablet-h e tablet-v (só a lista rola), nem com 14 mesas.
+  mesas: {
+    estados: ["padrao", "operadoras", "corrigir", "sem-pendentes", "sem-conexao", "vazia", "muitas-mesas"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
