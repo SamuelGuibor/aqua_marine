@@ -341,6 +341,67 @@ export const TELAS = {
     naoRola: [],
     excecoesDeToque: [],
   },
+  // [tela: rh-pedidos]
+  // RH · Pedidos e estoque (SCRUM-74, 75 e 76), quadros RH2-Pedidos-*. A página rola em todas as janelas; com a OP
+  // aberta (ou um formulário) o painel rola por dentro e a página de trás continua do tamanho dela.
+  "rh-pedidos": {
+    estados: [
+      "padrao",
+      "medida-3",
+      "medida-4",
+      "dica",
+      "folha",
+      "op-aberta",
+      "expedir",
+      "nova-op",
+      "editar-op",
+      "minimos",
+      "ajuste",
+      "varias-ops",
+      "op-parcial",
+      "busca-vazia",
+      "aba-abertas",
+      "vazio",
+      "carregando",
+      "erro",
+      "limite",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-pausas]
+  // RH · Pausas (SCRUM-77, 78, 79), quadros RH2-Pausas-*. A página rola em todas as janelas; os painéis
+  // (Classificar, Motivos e regras) rolam por dentro.
+  "rh-pausas": {
+    estados: [
+      "padrao",
+      "ontem",
+      "mes",
+      "montagem",
+      "ontem-montagem",
+      "motivo-manutencao",
+      "vazio",
+      "dica",
+      "folha",
+      "parado-sem-motivo",
+      "carregando",
+      "erro",
+      "limite",
+      "classificar",
+      "classificar-manutencao",
+      "classificar-pronto",
+      "reclassificar",
+      "motivos",
+      "motivos-montagem",
+      "motivos-teste",
+      "motivos-rascunho",
+      "regras-salvas",
+    ],
+    // Com um painel aberto a página de trás não rola (html com overflow hidden, conferido em rh-pausas.larguras.ts);
+    // a medida da conferência geral é a altura do documento, que continua a da página.
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;

@@ -28,3 +28,9 @@ export const TAG_CONFIG_PAUSAS = "config:pausas";
  */
 export const perfilDaInvalidacao = (tag: string): "max" | { expire: number } =>
   tag.startsWith("dia:") || tag.startsWith("mes:") ? { expire: 0 } : "max";
+
+/** Cadastro das medidas (mínimo de estoque, SCRUM-74). */
+export const TAG_CONFIG_MEDIDAS = "config:medidas";
+
+/** `op:<id>`: uma OP (SCRUM-75/76). */
+export const tagDaOP = (id: string) => `op:${id}`;

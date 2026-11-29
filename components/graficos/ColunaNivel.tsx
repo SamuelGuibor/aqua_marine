@@ -34,6 +34,8 @@ export type NivelMedida = {
   /** aria-label da medida; padrão "3 m: 384 pacotes, situação OK". */
   rotulo?: string;
   href?: string;
+  /** Número escrito em cima (padrão `valor`): Pedidos mostra o disponível sobre a coluna do físico. */
+  numero?: number | null;
 };
 
 export type ColunaNivelProps = {
@@ -48,6 +50,10 @@ export type ColunaNivelProps = {
   divisoes?: number;
   /** Medida destacada (contorno azul). */
   selecionada?: string | null;
+  /** Com `aoTocar`, cada medida vira botão (`aria-pressed` na selecionada), num Client Component. */
+  aoTocar?: (id: string) => void;
+  /** Com uma medida selecionada, as outras ficam esmaecidas (opacidade .35). */
+  esmaecerOutras?: boolean;
   /** Fundo CSS do disponível. Padrão cores.setor.tes.DEFAULT. */
   cor?: string;
   /** Fundo CSS do reservado. Padrão cores.setor.tes.reservado. */
@@ -92,12 +98,23 @@ function Envoltorio({
   rotulo,
   className,
   children,
+  aoTocar,
+  selecionada,
 }: {
   item: NivelMedida;
   rotulo: string;
   className: string;
   children: ReactNode;
+  aoTocar?: (id: string) => void;
+  selecionada?: boolean;
 }) {
+  if (aoTocar) {
+    return (
+      <button type="button" aria-label={rotulo} aria-pressed={Boolean(selecionada)} onClick={() => aoTocar(item.id)} className={className}>
+        {children}
+      </button>
+    );
+  }
   if (item.href) {
     return (
       <Link href={item.href} aria-label={rotulo} className={className}>
@@ -158,6 +175,8 @@ export function ColunaNivel({
   teto,
   divisoes = 5,
   selecionada,
+  aoTocar,
+  esmaecerOutras = false,
   cor = cores.setor.tes.DEFAULT,
   corReservado = cores.setor.tes.reservado,
   className,
@@ -195,7 +214,12 @@ export function ColunaNivel({
               key={item.id}
               item={item}
               rotulo={r}
-              className="flex min-w-0 flex-col items-stretch gap-2 rounded-10 text-center"
+              aoTocar={aoTocar}
+              selecionada={selecionada === item.id}
+              className={clsx(
+                "flex min-w-0 flex-col items-stretch gap-2 rounded-10 text-center transition-opacity",
+                esmaecerOutras && selecionada && selecionada !== item.id && "opacity-35",
+              )}
             >
               <span
                 aria-hidden="true"
@@ -204,7 +228,7 @@ export function ColunaNivel({
                   vazio ? "text-18 text-texto-apoio" : "text-26 text-texto",
                 )}
               >
-                {vazio ? "—" : formatarNumero(item.valor as number)}
+                {vazio ? "—" : formatarNumero(item.numero ?? (item.valor as number))}
               </span>
               <span
                 aria-hidden="true"
@@ -239,7 +263,12 @@ export function ColunaNivel({
               key={item.id}
               item={item}
               rotulo={r}
-              className="grid min-h-[52px] grid-cols-[62px_minmax(0,1fr)_48px_auto] items-center gap-[10px] rounded-10 text-left"
+              aoTocar={aoTocar}
+              selecionada={selecionada === item.id}
+              className={clsx(
+                "grid min-h-[52px] grid-cols-[62px_minmax(0,1fr)_48px_auto] items-center gap-[10px] rounded-10 text-left transition-opacity",
+                esmaecerOutras && selecionada && selecionada !== item.id && "opacity-35",
+              )}
             >
               <span aria-hidden="true" className="flex min-w-0 flex-col">
                 <b className="text-16">{item.nome}</b>
@@ -262,7 +291,7 @@ export function ColunaNivel({
                   vazio ? "text-16 text-texto-apoio" : "text-22 text-texto",
                 )}
               >
-                {vazio ? "—" : formatarNumero(item.valor as number)}
+                {vazio ? "—" : formatarNumero(item.numero ?? (item.valor as number))}
               </b>
               <span aria-hidden="true">
                 <Pilula item={item} />

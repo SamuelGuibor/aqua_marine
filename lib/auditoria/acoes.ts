@@ -14,6 +14,7 @@ export const ACOES = [
   "pausa.classificada",
   "pausa.regra_alterada",
   "motivo.criado",
+  "motivo.desativado",
   "mesa.operadora_alterada",
   "mesa.medida_alterada",
   "mesa.criada",
@@ -36,6 +37,9 @@ export const ACOES = [
   "login.sucesso",
   "login.recusado",
   "login.saida",
+  // SCRUM-75 (Editar e cancelar OP).
+  "op.editada",
+  "op.cancelada",
 ] as const;
 
 export type Acao = (typeof ACOES)[number];

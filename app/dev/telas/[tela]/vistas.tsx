@@ -51,6 +51,12 @@ import { rhAgora } from "@/lib/exemplos/rh-agora";
 // [importa: rh-desempenho]
 import { GaleriaDesempenho } from "@/components/vistas/GaleriaDesempenho";
 import { rhDesempenho } from "@/lib/exemplos/rh-desempenho";
+// [importa: rh-pedidos]
+import { GaleriaPedidos } from "@/components/vistas/GaleriaPedidos";
+import { rhPedidos } from "@/lib/exemplos/rh-pedidos";
+// [importa: rh-pausas]
+import { GaleriaPausas } from "@/components/vistas/GaleriaPausas";
+import { rhPausas } from "@/lib/exemplos/rh-pausas";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -126,4 +132,10 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   "rh-desempenho": (estado) => (
     <GaleriaDesempenho key={estado} {...rhDesempenho[estado as EstadoDe<"rh-desempenho">]} />
   ),
+  // [vista: rh-pedidos]
+  // key: trocar de estado recomeça o filtro, a OP aberta, os painéis, a busca e a dica.
+  "rh-pedidos": (estado) => <GaleriaPedidos key={estado} {...rhPedidos[estado as EstadoDe<"rh-pedidos">]} />,
+  // [vista: rh-pausas]
+  // key: trocar de estado recomeça os filtros, a folha, a dica e os painéis.
+  "rh-pausas": (estado) => <GaleriaPausas key={estado} {...rhPausas[estado as EstadoDe<"rh-pausas">]} />,
 };
