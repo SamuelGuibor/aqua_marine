@@ -305,6 +305,28 @@ export const TELAS = {
     naoRola: [],
     excecoesDeToque: [],
   },
+  // [tela: rh-desempenho]
+  // RH · Desempenho (SCRUM-70 a 73), quadros RH2-Desempenho-*. A página rola na vertical em todas as janelas.
+  "rh-desempenho": {
+    estados: [
+      "padrao",
+      "sete-dias",
+      "medida-3",
+      "setor-mon",
+      "operadora",
+      "mais-filtros",
+      "folha",
+      "dica",
+      "hoje",
+      "trimestre",
+      "vazio",
+      "carregando",
+      "erro",
+      "mes-cheio",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
