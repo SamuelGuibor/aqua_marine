@@ -142,6 +142,8 @@ export function VistaPausas({
           />
         </div>
       </div>
+      {/* Folga de baixo no celular: 168 px no total com a da casca (104), como em Pedidos (77 "Por largura"). */}
+      <div aria-hidden="true" data-folga-celular className="h-16 tablet:hidden" />
       {children}
     </>
   );

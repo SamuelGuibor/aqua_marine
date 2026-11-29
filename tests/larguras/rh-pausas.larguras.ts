@@ -119,6 +119,30 @@ test("Pausas · arranjo por largura: 2 colunas no PC (e 1280×800), 1 coluna aba
   }
 });
 
+test("Pausas · margem de baixo: 168 px no celular (como Pedidos), a da casca do tablet para cima (77 Por largura)", async ({
+  page,
+}, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "padrao");
+  // Do fim do conteúdo (o registro) ao fim do miolo da casca, com a página rolada até o fim.
+  const folga = await page.locator("[data-folga-celular]").evaluate((f) => {
+    const grade = f.previousElementSibling as HTMLElement;
+    const miolo = f.closest("main") as HTMLElement;
+    const r = miolo.getBoundingClientRect();
+    const fimDoMiolo = r.top - miolo.scrollTop + Math.max(miolo.scrollHeight, r.height);
+    return fimDoMiolo - grade.getBoundingClientRect().bottom;
+  });
+  if (janela.largura < 768) {
+    await expect(page.locator("[data-folga-celular]")).toHaveCSS("height", "64px");
+    expect(folga).toBeGreaterThanOrEqual(168);
+  } else {
+    await expect(page.locator("[data-folga-celular]")).toBeHidden();
+    expect(folga).toBeGreaterThanOrEqual(64);
+    expect(folga).toBeLessThan(168);
+  }
+});
+
 test("Pausas · celular: o chip do filtro ativo tira tudo (77 CA8)", async ({ page }, info) => {
   const janela = janelaDoTeste(info);
   test.skip(janela.largura >= 768, "só no celular");
