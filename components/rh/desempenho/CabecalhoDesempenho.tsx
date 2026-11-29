@@ -229,7 +229,7 @@ export function CabecalhoDesempenho({
               key={c.chave}
               rotulo={c.rotulo}
               aoTirar={() => aoMudar(tirarFiltro(c.chave))}
-              className={clsx("h-[48px] tablet:h-10", c.soCelular && "tablet:hidden")}
+              className={clsx(c.soCelular && "tablet:hidden")}
             />
           ))}
         </div>
