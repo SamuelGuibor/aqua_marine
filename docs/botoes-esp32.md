@@ -102,7 +102,9 @@ Em cada mesa, com a tela da Montagem aberta:
 O botão que parou vira o próximo reserva depois de consertado: reative, deixe sem mesa e teste. Se o token pode ter
 vazado (botão perdido), use **Gerar novo token** antes de reutilizar.
 
-Os apertos já contados continuam na mesa e na operadora da época.
+Os apertos já contados continuam na mesa e na operadora da época. Os apertos feitos enquanto um botão está
+desativado não contam, mesmo que cheguem depois de reativado. Gravar o ESP32 de novo reinicia a placa e **apaga os
+apertos que ela ainda não enviou**: antes de regravar, espere o LED ficar aceso direto.
 
 ## 7. Desfazer os testes
 
@@ -112,9 +114,12 @@ Prefira **compensar** a apagar: o livro-razão da produção não perde linha.
 2. **Antes de trocar a operadora ou o tamanho da mesa**, toque em **−1** na Montagem (ou use o lápis em Mesas, que
    pede motivo) até tirar exatamente os apertos de teste. O ajuste vale para a operadora e o tamanho atuais da mesa:
    por isso compense antes de devolver a mesa à operadora de verdade.
-3. Se a mesa já voltou para a operadora real, peça à Administração para corrigir o dia em RH › Desempenho (com
-   motivo).
-4. Confira na tela que a contagem do dia bate com a produção real e registre abaixo o que foi feito.
+3. Se a mesa já voltou para a operadora real e é o **mesmo dia**: em Montagem › Mesas, ponha por um momento a
+   operadora de teste (e o tamanho usado no teste) na mesa, tire os apertos com −1 ou com o lápis, e devolva a
+   operadora e o tamanho de verdade. Avise a mesa para não apertar o botão enquanto isso.
+4. Só a partir do dia seguinte a Administração pode corrigir em RH › Desempenho (com motivo). Essa correção ajusta o
+   total do dia por operadora e tamanho, **não** o número de uma mesa.
+5. Confira na tela que a contagem do dia bate com a produção real e registre abaixo o que foi feito.
 
 Apagar linhas direto no banco só em último caso, **com confirmação do responsável antes**.
 
