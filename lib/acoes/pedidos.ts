@@ -23,13 +23,18 @@ import { dadosAjuste, dadosExpedicao, dadosMinimos, dadosOP } from "@/lib/valida
 
 export type ResultadoPedidos = { ok: true } | { ok: false; erro: ErroDoEstoque | "dado_invalido" };
 
-async function comoRH<T extends { ok: boolean }>(
+/** Papel primeiro (rh ou admin, `exigirRH` lança `AcessoNegado`), depois a validação: sem sessão, nada é lido. */
+async function autorRH(): Promise<Autor> {
+  const { usuarioId } = await exigirRH();
+  return { usuarioId, origem: await origemDaRequisicao() };
+}
+
+async function gravar<T extends { ok: boolean }>(
+  autor: Autor,
   fn: (tx: Tx, autor: Autor, agora: Date) => Promise<T>,
   tags: (r: T) => string[],
 ): Promise<ResultadoPedidos> {
-  const { usuarioId } = await exigirRH();
-  const origem = await origemDaRequisicao();
-  const resultado = await transacao((tx) => fn(tx as unknown as Tx, { usuarioId, origem }, new Date()));
+  const resultado = await transacao((tx) => fn(tx as unknown as Tx, autor, new Date()));
   if (!resultado.ok) return resultado as unknown as ResultadoPedidos;
   for (const tag of tags(resultado)) updateTag(tag);
   return { ok: true };
@@ -38,37 +43,43 @@ async function comoRH<T extends { ok: boolean }>(
 const invalido = { ok: false as const, erro: "dado_invalido" as const };
 
 export async function criarOP(dados: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosOP.safeParse(dados);
   if (!d.success) return invalido;
-  return comoRH((tx, autor, agora) => criar(tx, d.data, autor, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.id)]);
+  return gravar(autor, (tx, a, agora) => criar(tx, d.data, a, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.id)]);
 }
 
 export async function editarOP(dados: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosOP.safeParse(dados);
   if (!d.success) return invalido;
-  return comoRH((tx, autor, agora) => editar(tx, d.data, autor, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.id)]);
+  return gravar(autor, (tx, a, agora) => editar(tx, d.data, a, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.id)]);
 }
 
 export async function cancelarOP(opId: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosOP.shape.id.safeParse(opId);
   if (!d.success) return invalido;
-  return comoRH((tx, autor, agora) => cancelar(tx, d.data, autor, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data)]);
+  return gravar(autor, (tx, a, agora) => cancelar(tx, d.data, a, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data)]);
 }
 
 export async function registrarExpedicao(dados: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosExpedicao.safeParse(dados);
   if (!d.success) return invalido;
-  return comoRH((tx, autor, agora) => expedir(tx, d.data, autor, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.opId)]);
+  return gravar(autor, (tx, a, agora) => expedir(tx, d.data, a, agora), () => [TAG_OP, TAG_ESTOQUE, tagDaOP(d.data.opId)]);
 }
 
 export async function ajustarEstoque(dados: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosAjuste.safeParse(dados);
   if (!d.success) return invalido;
-  return comoRH((tx, autor, agora) => ajustar(tx, d.data, autor, agora), () => [TAG_ESTOQUE, TAG_OP]);
+  return gravar(autor, (tx, a, agora) => ajustar(tx, d.data, a, agora), () => [TAG_ESTOQUE, TAG_OP]);
 }
 
 export async function definirMinimos(dados: unknown): Promise<ResultadoPedidos> {
+  const autor = await autorRH();
   const d = dadosMinimos.safeParse(dados);
   if (!d.success) return invalido;
-  return comoRH((tx, autor) => minimos(tx, d.data.porMedida, autor), () => [TAG_ESTOQUE, TAG_CONFIG_MEDIDAS]);
+  return gravar(autor, (tx, a) => minimos(tx, d.data.porMedida, a), () => [TAG_ESTOQUE, TAG_CONFIG_MEDIDAS]);
 }
