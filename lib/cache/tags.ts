@@ -20,3 +20,9 @@ export const tagPausas = (dia: string) => `pausas:${dia}`;
 
 /** Catálogo de categorias e motivos de pausa (SCRUM-79 invalida quando o RH edita). */
 export const TAG_CONFIG_PAUSAS = "config:pausas";
+
+/** Cadastro das medidas (mínimo de estoque, SCRUM-74). */
+export const TAG_CONFIG_MEDIDAS = "config:medidas";
+
+/** `op:<id>`: uma OP (SCRUM-75/76). */
+export const tagDaOP = (id: string) => `op:${id}`;

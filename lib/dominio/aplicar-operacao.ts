@@ -31,6 +31,7 @@ import {
   type RespostaSync,
   type ResultadoItem,
 } from "../validacao/sync";
+import { realocarReservas, travarEstoque } from "./estoque-escrita";
 import { abrirJornada, fecharJornada } from "./jornada";
 import {
   abrirLote,
@@ -217,6 +218,8 @@ async function entradaDoPacote(
   tx: Tx,
   e: { registroId: string; medidaId: number; pacotes: number; placas: number; tabletId: string; em: Date },
 ): Promise<void> {
+  // O setor já está travado; a medida trava aqui, na mesma ordem das escritas do RH (estoque-escrita.ts).
+  await travarEstoque(tx, [e.medidaId]);
   if (e.pacotes < 0 && (await estoqueFisico(tx, e.medidaId)) + e.pacotes < 0) rejeitar("sem_saldo");
   await tx
     .insert(estoqueMovimento)
@@ -230,6 +233,9 @@ async function entradaDoPacote(
       ocorridoEm: e.em,
     })
     .onConflictDoNothing();
+  // Reserva automática (SCRUM-58 CA4): o disponível novo vai para as OP da medida; o "−1" que deixa o
+  // disponível negativo libera da última.
+  await realocarReservas(tx, e.medidaId, { agora: e.em });
 }
 
 async function limitesDoPacote(tx: Tx): Promise<{ min: number | null; max: number | null }> {

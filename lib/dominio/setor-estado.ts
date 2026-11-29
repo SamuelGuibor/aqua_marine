@@ -64,3 +64,16 @@ export async function versaoAtual(tx: Pick<Tx, "select">, setorId: SetorId): Pro
   const [linha] = await tx.select({ v: setorEstado.versao }).from(setorEstado).where(eq(setorEstado.setorId, setorId));
   return Number(linha?.v ?? 0);
 }
+
+/**
+ * Só a versão do setor (SCRUM-17): escrita de fora do setor (o RH mexendo no estoque e nas OP que o tablet do Teste
+ * mostra) que o polling do tablet precisa ver. Não mexe na última atividade nem no último registro: uma ação do RH
+ * não é atividade da Embalagem e não pode esconder o aviso de parada (`marcarMudanca` mexe).
+ */
+export async function subirVersaoDoSetor(tx: Tx, setorId: SetorId, agora: Date): Promise<void> {
+  await tx.insert(setorEstado).values({ setorId }).onConflictDoNothing({ target: setorEstado.setorId });
+  await tx
+    .update(setorEstado)
+    .set({ versao: sql`${setorEstado.versao} + 1`, atualizadoEm: agora })
+    .where(eq(setorEstado.setorId, setorId));
+}
