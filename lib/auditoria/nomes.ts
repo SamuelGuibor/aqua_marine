@@ -33,6 +33,7 @@ export const NOME_DA_ACAO = {
   "pausa.classificada": { texto: "Pausa classificada", grupo: "pausas" },
   "pausa.regra_alterada": { texto: "Regra de pausa alterada", grupo: "pausas" },
   "motivo.criado": { texto: "Motivo de pausa criado", grupo: "pausas" },
+  "motivo.desativado": { texto: "Motivo de pausa desativado", grupo: "pausas" },
   "mesa.operadora_alterada": { texto: "Operadora da mesa trocada", grupo: "producao" },
   "mesa.medida_alterada": { texto: "Medida da mesa trocada", grupo: "producao" },
   "mesa.criada": { texto: "Mesa criada", grupo: "producao" },
