@@ -1,6 +1,7 @@
 // Montagem de um `EstadoDoSetor` de exemplo para a galeria das telas de operador (Injetora e Teste & Embalagem).
 // Os totais saem das linhas por lote com as mesmas contas do tablet (lib/tablet/otimista), como o servidor somaria.
 // Sem banco: só tipos de lib/consultas/setor.
+import { catalogoDeExemplo } from "./pausas";
 import type {
   ConfigDoSetor,
   EstadoDoSetor,
@@ -51,6 +52,10 @@ export type EstadoExemplo = {
   ultimos?: RegistroRecente[];
   fechadaEm?: string | null;
   estoque?: EstadoDoSetor["estoque"];
+  /** Pausa aberta ou parada sem motivo (galeria das pausas, SCRUM-60 e 61). */
+  parada?: EstadoDoSetor["parada"];
+  /** Minutos parados no dia (Tempo parado). */
+  paradoMin?: number;
 };
 
 /** UUID fixo de exemplo (`n` em hexadecimal no fim). */
@@ -102,7 +107,13 @@ export function estadoDeExemplo(e: EstadoExemplo): EstadoDoSetor {
     versao: `${DIA_EXEMPLO}:1`,
     atualizadoEm: e.agora,
     situacao: e.situacao,
-    parada: null,
+    parada: e.parada ?? null,
+    atividade: {
+      ultimoRegistroEm: ultimos[0]?.ocorridoEm ?? e.primeiroEm,
+      ultimaAtividadeEm: ultimos[0]?.ocorridoEm ?? e.primeiroEm,
+      minutosLimite: e.setorId === "inj" ? 10 : 15,
+    },
+    tempos: e.primeiroEm ? { refeicaoMin: 0, paradoMin: e.paradoMin ?? 0, ativoMin: 0 } : null,
     config: {
       setorId: e.setorId,
       meta: e.meta ?? 270,
@@ -111,6 +122,7 @@ export function estadoDeExemplo(e: EstadoExemplo): EstadoDoSetor {
       inicioJornada: null,
       fechamentoAutomatico: null,
       medidas: MEDIDAS,
+      pausas: catalogoDeExemplo(e.setorId),
     },
     jornada: e.primeiroEm
       ? {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { versaoAindaVale, versaoComPrazo } from "./setor-estado";
-import { detectarParada, type EntradaParada, ultimaAtividade } from "./pausas";
+import { detectarParada, type EntradaParada, temposDoDia, textoDaPausa, ultimaAtividade } from "./pausas";
 
 const ULTIMO = new Date("2026-11-27T18:24:00Z"); // 15:24 em São Paulo
 const depois = (min: number, de = ULTIMO) => new Date(de.getTime() + min * 60_000);
@@ -107,5 +107,40 @@ describe("versão com prazo (a parada aparece no polling sem escrita)", () => {
     expect(versaoAindaVale("2026-11-27:123", base, ULTIMO)).toBe(false);
     expect(versaoAindaVale(`${base}:abc`, base, ULTIMO)).toBe(false);
     expect(versaoAindaVale(null, base, ULTIMO)).toBe(false);
+  });
+});
+
+describe("temposDoDia (CA7)", () => {
+  const ini = new Date("2026-11-27T10:00:00Z");
+  const h = (horas: number) => new Date(ini.getTime() + horas * 3_600_000);
+
+  it("dia de 8 h com 1 h de Refeição e 20 min de Manutenção → refeição 60, parado 20, ativo 400 (6h40)", () => {
+    expect(
+      temposDoDia(ini, h(8), [
+        { inicio: h(3), fim: h(4), planejada: true },
+        { inicio: h(5), fim: new Date(h(5).getTime() + 20 * 60_000), planejada: false },
+      ]),
+    ).toEqual({ refeicaoMin: 60, paradoMin: 20, ativoMin: 400 });
+  });
+
+  it("pausa aberta vai até o fim; pedaço fora do dia não conta; sobreposição conta uma vez", () => {
+    expect(temposDoDia(ini, h(2), [{ inicio: h(1), fim: null, planejada: false }])).toEqual({
+      refeicaoMin: 0,
+      paradoMin: 60,
+      ativoMin: 60,
+    });
+    expect(temposDoDia(ini, h(2), [{ inicio: h(-1), fim: h(0.5), planejada: false }]).paradoMin).toBe(30);
+    expect(
+      temposDoDia(ini, h(4), [
+        { inicio: h(1), fim: h(2), planejada: true },
+        { inicio: h(1.5), fim: h(2.5), planejada: false },
+        { inicio: h(2), fim: h(3), planejada: false },
+      ]),
+    ).toEqual({ refeicaoMin: 60, paradoMin: 60, ativoMin: 120 });
+  });
+
+  it("textoDaPausa: o motivo, ou a categoria", () => {
+    expect(textoDaPausa({ categoria: "Manutenção", motivo: "Molde" })).toBe("Molde");
+    expect(textoDaPausa({ categoria: "Outro", motivo: null })).toBe("Outro");
   });
 });

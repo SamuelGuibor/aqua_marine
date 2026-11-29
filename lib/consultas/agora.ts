@@ -76,7 +76,15 @@ export type SituacaoSetor =
  *   "Não parou"); `avisoEm` = desde + `minutosLimite` (`setor_config.minutos_aviso_parada`).
  */
 export type ParadaDoSetor =
-  | { tipo: "pausado"; categoria: string; motivo: string | null; desde: string; planejada: boolean }
+  | {
+      tipo: "pausado";
+      /** `pausa.id` da pausa aberta (o `Retomar` do tablet encerra esta). */
+      id?: string;
+      categoria: string;
+      motivo: string | null;
+      desde: string;
+      planejada: boolean;
+    }
   | { tipo: "parado_sem_motivo"; desde: string; avisoEm: string; minutosLimite: number };
 
 export type ProducaoPorMedida = {
@@ -192,6 +200,7 @@ export function situacaoDaParada(p: EstadoParada): {
         situacao: "pausado",
         parada: {
           tipo: "pausado",
+          ...(p.id ? { id: p.id } : {}),
           categoria: p.categoria,
           motivo: p.motivo,
           desde: p.desde.toISOString(),
@@ -405,6 +414,7 @@ export async function lerAtividade(
   const [abertas, fins, dispensas, configs] = await Promise.all([
     db
       .select({
+        id: pausa.id,
         setorId: pausa.setorId,
         inicio: pausa.inicio,
         motivo: pausa.motivoTexto,
@@ -436,6 +446,7 @@ export async function lerAtividade(
     atividade[s] = {
       pausaAberta: aberta
         ? {
+            id: aberta.id,
             categoria: aberta.categoria ?? null,
             motivo: aberta.motivo,
             inicio: new Date(aberta.inicio),

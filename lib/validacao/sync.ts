@@ -1,4 +1,4 @@
-// Formato do envio da fila do tablet (POST /api/tablet/sync, SCRUM-38 e SCRUM-44).
+// Formato do envio da fila do tablet (POST /api/tablet/sync, SCRUM-38, SCRUM-44 e as pausas do SCRUM-47).
 // Síntese de dados §5.2. Compartilhado com o cliente (a fila do SCRUM-86 monta os itens com estes tipos):
 // sem `next/*` e sem banco.
 import { z } from "zod";
@@ -43,6 +43,29 @@ export const dadosFecharJornada = z.object({
   confirmouZero: z.boolean().default(false),
 });
 
+/** Pausa do setor inteiro (SCRUM-47). `origem`: `operador` (Pausar) ou `aviso_respondido` (aviso de parada). */
+export const dadosIniciarPausa = z.object({
+  /** Id da linha de `pausa`, gerado no aparelho. */
+  pausaId: z.uuid(),
+  origem: z.enum(["operador", "aviso_respondido"]),
+  categoriaId: z.string().min(1).max(64),
+  motivoId: z.uuid().nullable().optional(),
+  descricao: z.string().max(500).nullable().optional(),
+  /** Só no aviso: quando ele apareceu no aparelho. */
+  avisoEm: instante.optional(),
+});
+
+export const dadosEncerrarPausa = z.object({
+  pausaId: z.uuid(),
+});
+
+/** "Não parou" no aviso de parada. */
+export const dadosDispensarAviso = z.object({
+  avisoId: z.uuid(),
+  avisoEm: instante,
+  ultimoRegistroEm: instante.nullable().optional(),
+});
+
 const base = {
   /** Id do item (UUID v7 do aparelho) = `operacao_tablet.id`. */
   id: z.uuid(),
@@ -58,6 +81,9 @@ export const itemFila = z.discriminatedUnion("tipo", [
   z.object({ ...base, tipo: z.literal("registro.desfazer"), dados: dadosDesfazer }),
   z.object({ ...base, tipo: z.literal("lote.fechar"), dados: dadosFecharLote }),
   z.object({ ...base, tipo: z.literal("jornada.fechar"), dados: dadosFecharJornada }),
+  z.object({ ...base, tipo: z.literal("pausa.iniciar"), dados: dadosIniciarPausa }),
+  z.object({ ...base, tipo: z.literal("pausa.encerrar"), dados: dadosEncerrarPausa }),
+  z.object({ ...base, tipo: z.literal("aviso.dispensar"), dados: dadosDispensarAviso }),
 ]);
 
 export type ItemFila = z.infer<typeof itemFila>;
@@ -83,7 +109,9 @@ export type MotivoRejeicao =
   | "lote_fechado"
   | "mesa_sem_configuracao"
   | "ja_desfeito"
-  | "falta_confirmar_zero";
+  | "falta_confirmar_zero"
+  /** `pausa.iniciar` com o setor já pausado. */
+  | "ja_pausado";
 
 export type ResultadoItem =
   | { id: string; resultado: "aplicada" }

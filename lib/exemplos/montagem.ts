@@ -2,6 +2,7 @@
 // Helena mesa 1 de 2 m = 31 e mesa 2 de 3 m = 21; Maiara mesa 3 de 3 m = 44; Maria mesa 4 de 3 m = 31; mesas 5 e 6
 // sem configuração; meta 270 → total 127, 47%, faltam 143, área 175 m², ritmo 54/h, bate a meta 12:00.
 // O dia começa às 07:00 e "agora" é 09:21 (Terça, 10/11): 2h21 de produção. `estadoDeExemplo` também serve às Mesas.
+import { catalogoDeExemplo } from "./pausas";
 import type { ExemploMontagem } from "@/components/vistas/VistaMontagem";
 import type { EstadoDoSetor, MesaDoSetor, ProducaoDaMontagem } from "@/lib/consultas/setor";
 import type { EstadoDe } from "@/lib/telas/registro";
@@ -109,6 +110,12 @@ export function estadoDeExemplo({
     atualizadoEm: hora(agora),
     situacao: fechadoAs ? "fechado" : total > 0 ? "rodando" : "sem_producao",
     parada: null,
+    atividade: {
+      ultimoRegistroEm: pulsos.at(-1) ?? null,
+      ultimaAtividadeEm: pulsos.at(-1) ?? null,
+      minutosLimite: 15,
+    },
+    tempos: total > 0 ? { refeicaoMin: 0, paradoMin: 0, ativoMin: 0 } : null,
     config: {
       setorId: "mon",
       meta,
@@ -117,6 +124,7 @@ export function estadoDeExemplo({
       inicioJornada: null,
       fechamentoAutomatico: null,
       medidas: MEDIDAS,
+      pausas: catalogoDeExemplo("mon"),
     },
     jornada:
       total > 0
