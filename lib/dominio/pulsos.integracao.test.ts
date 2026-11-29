@@ -337,6 +337,19 @@ describe("recusas (CA6)", () => {
     expect(await contar("registro_producao")).toBe(registros);
   });
 
+  it("assinatura errada é recusada sem abrir o banco", async () => {
+    let aberturas = 0;
+    const contado = ((fn) => {
+      aberturas += 1;
+      return banco(fn);
+    }) as Banco;
+    for (const token of ["x", `${botao.token}x`]) {
+      expect(await receberPulsos(contado, { token, corpo, segredo: SEGREDO })).toMatchObject({ status: 401 });
+      expect(await receberHeartbeat(contado, { token, corpo: {}, segredo: SEGREDO })).toMatchObject({ status: 401 });
+    }
+    expect(aberturas).toBe(0);
+  });
+
   it("sem o segredo no servidor, 503 (sem token continua 401)", async () => {
     expect(await receberPulsos(banco, { token: botao.token, corpo, segredo: null })).toMatchObject({ status: 503 });
     expect(await receberPulsos(banco, { token: null, corpo, segredo: null })).toMatchObject({ status: 401 });

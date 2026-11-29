@@ -9,10 +9,11 @@
 //   senão                                   → "+1" na mesa pela porta única de escrita (`aplicarOperacao`).
 // A hora do pulso é a do aperto: a chegada menos o atraso informado pelo botão.
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import { exigirBotao, mesaPronta, type BotaoAutenticado, type MotivoBotaoRecusado } from "../auth/botao";
 import type { Banco, Tx } from "../auth/banco";
+import { conferirTokenDoBotao } from "../auth/token-botao";
 import { botaoEsp32, pulsoEsp32, registroAcao } from "../db/schema";
 import {
   heartbeat,
@@ -74,10 +75,11 @@ export function idDoRegistroDoPulso(botaoId: string, bootId: number, seq: number
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** Autenticação das duas rotas: sem token, 401; sem segredo no servidor, 503. */
+/** Autenticação das duas rotas: sem token ou com assinatura errada, 401 sem ir ao banco; sem segredo no servidor, 503. */
 async function autenticar(banco: Banco, { token, segredo }: PedidoDoBotao) {
   if (!token) return recusa(401, "token_invalido");
   if (!segredo) return recusa(503, "servidor_sem_segredo");
+  if (!conferirTokenDoBotao(token, segredo)) return recusa(401, "token_invalido");
   return { token, segredo, acesso: await banco((tx) => exigirBotao(tx, token, segredo)) };
 }
 
@@ -98,7 +100,7 @@ async function marcarUltimoPulso(tx: Tx, botaoId: string, em: Date): Promise<voi
  * `desde_anterior_ms` (medido no aparelho, sem a rede no meio) a comparação fica só entre os pulsos desta mesma
  * chamada, onde a hora calculada não distorce, e a própria medida não pode ser menor que o limite.
  */
-async function rapidoDemais(tx: Tx, botaoId: string, p: Pulso, em: Date, agora: Date): Promise<boolean> {
+async function rapidoDemais(tx: Tx, botao: BotaoAutenticado, p: Pulso, em: Date, agora: Date): Promise<boolean> {
   const medido = p.desde_anterior_ms ?? null;
   if (medido !== null && medido < INTERVALO_MINIMO_MS) return true;
   const [perto] = await tx
@@ -106,7 +108,9 @@ async function rapidoDemais(tx: Tx, botaoId: string, p: Pulso, em: Date, agora: 
     .from(pulsoEsp32)
     .where(
       and(
-        eq(pulsoEsp32.botaoId, botaoId),
+        // Pela mesa do botão, para usar o índice (mesa_id, ocorrido_em): a tabela cresce a cada aperto.
+        botao.mesa ? eq(pulsoEsp32.mesaId, botao.mesa.id) : isNull(pulsoEsp32.mesaId),
+        eq(pulsoEsp32.botaoId, botao.id),
         inArray(pulsoEsp32.resultado, ["contou", "mesa_pendente"]),
         gt(pulsoEsp32.ocorridoEm, new Date(em.getTime() - INTERVALO_MINIMO_MS)),
         lt(pulsoEsp32.ocorridoEm, new Date(em.getTime() + INTERVALO_MINIMO_MS)),
@@ -178,7 +182,7 @@ async function aplicarPulso(
     return { resultado: "botao_inativo", invalidar: [] };
   }
 
-  if (await rapidoDemais(tx, botao.id, p, em, agora)) {
+  if (await rapidoDemais(tx, botao, p, em, agora)) {
     await tx.insert(pulsoEsp32).values({ ...linha, resultado: "rapido_demais" });
     return { resultado: "rapido_demais", invalidar: [] };
   }
