@@ -35,8 +35,8 @@ export const pedidoCorrecao = z.object({
       .array(
         z.object({
           medidaId: z.number().int().positive(),
-          pacotes: contagem,
-          placasPorPacote: z.number().int().min(1).max(30),
+          pacotes: contagem.nullable(),
+          placasPorPacote: z.number().int().min(1).max(30).nullable(),
           caninho: contagem,
           cabecote: contagem,
         }),

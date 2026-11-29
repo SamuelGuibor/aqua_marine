@@ -7,10 +7,12 @@ import { Botao, Esqueleto, EstadoErro } from "@/components/base";
 import { CabecalhoDesempenho } from "@/components/rh/desempenho/CabecalhoDesempenho";
 import { Composicao, EficienciaTempo } from "@/components/rh/desempenho/Composicao";
 import { PorDia, Registros } from "@/components/rh/desempenho/Dias";
+import { type EstadoDoRegistro, PainelRegistro, type RespostaDoSalvar } from "@/components/rh/desempenho/Registro";
 import type { FiltrosDesempenho } from "@/components/rh/desempenho/filtros";
 import { numerosDoTopo, type IdNumeroDesempenho } from "@/components/rh/desempenho/textos";
 import { MetasDoMesBloco, NumerosDoPeriodo } from "@/components/rh/desempenho/Topo";
 import { abrirPainelRH } from "@/components/rh/NavegacaoRH";
+import type { PedidoCorrecao } from "@/lib/dominio/correcoes-regras";
 import {
   chaveDoRegistro,
   type Desempenho,
@@ -20,6 +22,7 @@ import {
   temGrade,
   tituloDoDesempenho,
 } from "@/lib/dominio/desempenho";
+import type { SetorId } from "@/lib/dominio/tablets";
 
 // RH · Desempenho (SCRUM-70 a 73), quadros RH2-Desempenho-*. Vista: recebe o resultado do período (SCRUM-69) e os
 // filtros (a página liga à URL; a galeria, a um estado local). Os filtros só esmaecem: o resultado já vem quebrado.
@@ -38,6 +41,15 @@ export type VistaDesempenhoProps = {
   /** Registro aberto (`inj-0911`, o `?registro=` da URL) e quem o abre (SCRUM-71/73). */
   registro?: string | null;
   aoAbrirRegistro?: (chave: string) => void;
+  aoFecharRegistro?: () => void;
+  /** O registro aberto, lido do servidor (SCRUM-73). */
+  estadoRegistro?: EstadoDoRegistro | null;
+  aoTentarRegistro?: () => void;
+  aoSalvarCorrecao?: (pedido: PedidoCorrecao) => Promise<RespostaDoSalvar>;
+  aoMarcarRevisado?: (setor: SetorId, dia: string) => Promise<RespostaDoSalvar>;
+  /** Galeria: o formulário de correção (e o erro do motivo) começam abertos. */
+  formularioInicial?: boolean;
+  erroMotivoInicial?: boolean;
   /** Galeria: folha, caixa e dica começam abertas. */
   folhaInicial?: boolean;
   maisInicial?: boolean;
@@ -110,6 +122,13 @@ export function VistaDesempenho({
   aoTentarDeNovo,
   registro = null,
   aoAbrirRegistro,
+  aoFecharRegistro,
+  estadoRegistro = null,
+  aoTentarRegistro,
+  aoSalvarCorrecao,
+  aoMarcarRevisado,
+  formularioInicial,
+  erroMotivoInicial,
   folhaInicial = false,
   maisInicial = false,
   dicaInicial = null,
@@ -228,6 +247,16 @@ export function VistaDesempenho({
         origem={filtros.origem}
         aberta={aberto ? `${aberto.setor}:${aberto.dia}` : null}
         aoAbrir={(s, dia) => aoAbrirRegistro?.(chaveDoRegistro(s, dia))}
+      />
+      <PainelRegistro
+        aberto={aberto}
+        dados={estadoRegistro}
+        aoFechar={() => aoFecharRegistro?.()}
+        aoTentarDeNovo={aoTentarRegistro}
+        aoSalvar={aoSalvarCorrecao}
+        aoMarcarRevisado={aberto && aoMarcarRevisado ? () => aoMarcarRevisado(aberto.setor, aberto.dia) : undefined}
+        formularioInicial={formularioInicial}
+        erroMotivoInicial={erroMotivoInicial}
       />
     </>
   );

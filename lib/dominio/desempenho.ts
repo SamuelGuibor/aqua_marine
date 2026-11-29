@@ -647,7 +647,7 @@ export type EntradaRegistro = {
 export type TotaisDoRegistro = {
   inj: { medidaId: number; boas: number; vazios: number; perdas: Record<TipoPerdaInj, number> }[];
   mon: { medidaId: number; operadoraId: string | null; nome: string | null; placas: number }[];
-  tes: { medidaId: number; pacotes: number; placasPorPacote: number; caninho: number; cabecote: number }[];
+  tes: { medidaId: number; pacotes: number; embaladas: number; placasPorPacote: number; caninho: number; cabecote: number }[];
   /** `jornada.operadoras_informadas` (Montagem sem divisão). */
   operadoras: number | null;
 };
@@ -708,6 +708,8 @@ export type RegistroDoDia = {
   } | null;
   correcoes: CorrecaoLida[];
   totais: TotaisDoRegistro;
+  /** Medidas ativas do cadastro (id e metros), para o formulário. */
+  medidasDoCadastro: { id: number; metros: number }[];
 };
 
 export function montarRegistro(e: EntradaRegistro): RegistroDoDia {
@@ -800,6 +802,7 @@ export function montarRegistro(e: EntradaRegistro): RegistroDoDia {
       return {
         medidaId: m.id,
         pacotes: p?.pacotes ?? 0,
+        embaladas: p?.embaladas ?? 0,
         placasPorPacote: p && p.pacotes > 0 ? Math.round(p.embaladas / p.pacotes) : 10,
         caninho: p?.caninho ?? 0,
         cabecote: p?.cabecote ?? 0,
@@ -832,5 +835,6 @@ export function montarRegistro(e: EntradaRegistro): RegistroDoDia {
     teste,
     correcoes: [...e.correcoes].toSorted((a, b) => b.criadoEm.localeCompare(a.criadoEm)),
     totais,
+    medidasDoCadastro: ativas.map((m) => ({ id: m.id, metros: Number(m.comprimentoM) })),
   };
 }
