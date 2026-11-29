@@ -9,7 +9,7 @@
 // cada setor e mês do trecho; registro atrasado, correção, lançamento (tags `dia:` e `mes:`), meta ou dias úteis
 // (`config:metas`) invalidam. `registroDoDia` em cache com `dia:<setor>:<dia>`. As funções em cache não leem
 // `cookies()`: período e datas entram como argumento. O dia de hoje nunca entra (trechos até ontem).
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { tagDoDia, tagDoMes } from "../cache/tags";
@@ -51,7 +51,11 @@ import type { Leitor } from "./agora";
 import { historicoDoSetor, lerDadosDoHistorico, type LinhasDoHistorico } from "./historico";
 
 
-/** Pausas não planejadas (fechadas), pacotes por tamanho e perdas da Injetora por tipo, de `de` a `ate`. */
+/**
+ * Pausas não planejadas, pacotes por tamanho e perdas da Injetora por tipo, de `de` a `ate`. As pausas são as mesmas
+ * de RH · Pausas (`resumoPausas`), inclusive a que ficou aberta num dia já passado (o fechamento do dia não encerra
+ * a pausa): conta até o fim do dia dela, como lá. Hoje não entra no Desempenho, então o número não depende do relógio.
+ */
 export async function lerExtras(de: string, ate: string, db: Leitor, setores: readonly SetorId[] = SETORES): Promise<ExtrasDoDesempenho> {
   const [pausas, pacotes, perdasInj] = await Promise.all([
     db
@@ -72,7 +76,6 @@ export async function lerExtras(de: string, ate: string, db: Leitor, setores: re
           gte(pausa.dia, de),
           lte(pausa.dia, ate),
           eq(pausa.planejada, false),
-          isNotNull(pausa.fim),
         ),
       ),
     setores.includes("tes")
@@ -102,16 +105,17 @@ export async function lerExtras(de: string, ate: string, db: Leitor, setores: re
       : Promise.resolve([]),
   ]);
   return {
-    pausas: pausas.map((p) => ({
-      setorId: p.setorId as SetorId,
-      dia: String(p.dia),
-      inicio: new Date(p.inicio).toISOString(),
-      fim: new Date(p.fim!).toISOString(),
-      categoriaId: p.categoriaId ?? null,
-      categoria: p.categoria ?? null,
-      cor: p.cor ?? null,
-      minutos: minutosDaPausa({ dia: String(p.dia), inicio: new Date(p.inicio).toISOString(), fim: new Date(p.fim!).toISOString() }, new Date()),
-    })),
+    pausas: pausas.map((p) => {
+      const lida = { dia: String(p.dia), inicio: new Date(p.inicio).toISOString(), fim: p.fim ? new Date(p.fim).toISOString() : null };
+      return {
+        setorId: p.setorId as SetorId,
+        ...lida,
+        categoriaId: p.categoriaId ?? null,
+        categoria: p.categoria ?? null,
+        cor: p.cor ?? null,
+        minutos: minutosDaPausa(lida, new Date()),
+      };
+    }),
     pacotes: pacotes
       .map((p) => ({ dia: String(p.dia), medidaId: Number(p.medidaId), placasPorPacote: Number(p.placasPorPacote), pacotes: Number(p.pacotes) }))
       .filter((p) => p.pacotes !== 0),

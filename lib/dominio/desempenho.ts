@@ -140,14 +140,14 @@ export function lerChaveDoRegistro(
 // Entrada
 // ---------------------------------------------------------------------------
 
-/** Pausa não planejada do período, já fechada (minutos inteiros, os de `minutosDaPausa`). */
+/** Pausa não planejada do período (minutos inteiros, os de `minutosDaPausa`; aberta conta até o fim do dia dela). */
 export type PausaDoPeriodo = {
   setorId: SetorId;
   dia: string;
   /** ISO. */
   inicio: string;
-  /** ISO. */
-  fim: string;
+  /** ISO; `null` = ficou aberta (conta até o fim do dia dela). */
+  fim: string | null;
   categoriaId: string | null;
   categoria: string | null;
   cor: string | null;

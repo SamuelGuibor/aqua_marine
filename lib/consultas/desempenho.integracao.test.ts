@@ -8,6 +8,7 @@ import { type Escrita, semearBanco } from "../db/semear";
 import { semearDesempenho } from "../db/semear-desempenho-teste";
 import { SETORES } from "../dominio/desempenho";
 import type { SetorId } from "../dominio/tablets";
+import { resumoPausas } from "../dominio/pausas-resumo";
 import { AGORA_DESEMPENHO, DIAS_DESEMPENHO, HOJE_DESEMPENHO } from "../exemplos/desempenho-dados";
 import type { Leitor } from "./agora";
 
@@ -23,6 +24,7 @@ vi.mock("../db/cliente", () => ({ dbLeitura: () => leitor }));
 
 const { desempenho, lerDesempenho, lerRegistroDoDia, registroDoDia, tagsDoDesempenho } = await import("./desempenho");
 const { historicoDoSetor, lerDadosDoHistorico } = await import("./historico");
+const { lerPausasDosDias } = await import("./pausas-rh");
 
 const semCache = { db: leitor, lerFechados: (s: SetorId, de: string, ate: string) => lerDadosDoHistorico(s, de, ate, leitor) };
 
@@ -159,5 +161,26 @@ describe("desempenho no banco", () => {
     const d = await lerDesempenho("mes", "2026-10-15", semCache);
     expect(d.semDados).toBe(true);
     expect(d.numeros.perdasPct).toBeNull();
+  });
+
+  it("tempo parado igual ao de RH · Pausas no mesmo recorte, com uma pausa que ficou aberta num dia passado (77 CA6)", async () => {
+    const antes = await lerDesempenho("mes", HOJE_DESEMPENHO, semCache);
+    // Pausa não planejada de 09/11 que ninguém encerrou (o fechamento do dia não encerra pausa): 20:00 até 24:00.
+    const { id: j } = (await pg.query<{ id: string }>("select id::text as id from jornada where setor_id = 'inj' and dia = '2026-11-09'")).rows[0];
+    await pg.exec(`insert into pausa (id, setor_id, dia, jornada_id, inicio, origem, categoria_id, planejada)
+      values ('30000000-0000-4000-8000-000000000001', 'inj', '2026-11-09', '${j}', '2026-11-09T23:00:00Z', 'operador', 'manutencao', false)`);
+    const d = await lerDesempenho("mes", HOJE_DESEMPENHO, semCache);
+    expect(d.numeros.paradoMin).toBe(antes.numeros.paradoMin + 240);
+
+    // RH · Pausas: a mesma leitura e a mesma conta (`resumoPausas`), no mesmo trecho, com o relógio de agora.
+    const { pausas } = await lerPausasDosDias(d.de, d.ate, leitor);
+    expect(pausas.some((p) => p.fim === null)).toBe(true);
+    const rh = resumoPausas(pausas, { agora: new Date(AGORA_DESEMPENHO) });
+    expect(d.numeros.paradoMin).toBe(rh.tempoParadoMin);
+    expect(d.eficiencia.paradoMin).toBe(rh.tempoParadoMin);
+    expect(d.eficiencia.paradas.reduce((t, p) => t + p.minutos, 0)).toBe(rh.tempoParadoMin);
+    // Mais tarde, o mesmo número (o dia passado não depende do relógio).
+    const depois = resumoPausas(pausas, { agora: new Date("2026-11-20T12:00:00Z") });
+    expect(depois.tempoParadoMin).toBe(rh.tempoParadoMin);
   });
 });
