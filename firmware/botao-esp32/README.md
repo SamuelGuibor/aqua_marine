@@ -111,6 +111,7 @@ Cada aperto volta com um resultado:
 | `mesa_pendente` | Guardado, **não contou**: o botão está sem mesa, ou a mesa sem operadora ou sem tamanho (configure em Mesas). |
 | `duplicado` | O sistema já tinha esse aperto (reenvio). |
 | `rapido_demais` | Menos de 300 ms depois do anterior: ignorado. |
+| `botao_inativo` | Apertado enquanto o botão estava desativado no Admin: não conta, mesmo chegando depois de reativar. |
 
 ## 6. O que o LED diz
 
@@ -150,7 +151,7 @@ por placa.
 | `[rede] sem conexao com ...` | Endereço errado, internet fora, ou (local) firewall do computador. |
 | `token recusado ... token_invalido` | Token colado errado, ou o servidor tem outro `ESP32_PULSO_SEGREDO`. |
 | `token recusado ... token_antigo` | Geraram um token novo no Admin: grave o novo. |
-| `token recusado ... botao_desativado` | Reative no Admin. Os apertos feitos desativado não contam. |
+| `token recusado ... botao_desativado` | Reative no Admin. Os apertos feitos enquanto estava desativado não contam; os guardados de antes contam. |
 | `401 que nao veio do sistema` | Preview protegido pela Vercel: preencha `VERCEL_BYPASS`. |
 | `503` | O servidor está sem `ESP32_PULSO_SEGREDO`: cadastre na Vercel e publique de novo. |
 | `status 404` | Endereço errado, ou a versão publicada ainda não tem `/api/pulsos`. |

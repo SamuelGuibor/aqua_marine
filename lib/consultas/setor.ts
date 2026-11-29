@@ -560,7 +560,8 @@ async function lerMesas(dia: string, db: Leitor): Promise<NonNullable<DadosDoSet
           eq(pulsoEsp32.resultado, "mesa_pendente"),
           gte(pulsoEsp32.ocorridoEm, desde),
           lt(pulsoEsp32.ocorridoEm, ate),
-          isNotNull(pulsoEsp32.mesaId),
+          // Por igualdade de mesa, para usar o índice (a tabela cresce a cada aperto).
+          inArray(pulsoEsp32.mesaId, db.select({ id: mesa.id }).from(mesa).where(eq(mesa.ativa, true))),
         ),
       )
       .groupBy(pulsoEsp32.mesaId),

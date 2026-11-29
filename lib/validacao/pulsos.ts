@@ -33,7 +33,14 @@ export const heartbeat = z.object({
 
 export type Heartbeat = z.infer<typeof heartbeat>;
 
-export type ResultadoDoPulso = "contou" | "mesa_pendente" | "duplicado" | "rapido_demais" | "invalido";
+export type ResultadoDoPulso =
+  | "contou"
+  | "mesa_pendente"
+  | "duplicado"
+  | "rapido_demais"
+  /** Apertado enquanto o botão estava desativado: não conta. */
+  | "botao_inativo"
+  | "invalido";
 
 export type RespostaPulsos = {
   ok: true;

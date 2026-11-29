@@ -45,8 +45,10 @@ async function criado(nome: string, mesa: number | null, porta: string | null = 
 }
 
 let seq = 0;
-const apertar = (token: string) =>
-  receberPulsos(banco, { token, corpo: [{ boot_id: 1, seq: ++seq, atraso_ms: 0 }], segredo: SEGREDO, agora: new Date(AGORA.getTime() + seq * 1_000) });
+/** Um aperto agora (hora de verdade: o registro de ações usa o relógio do banco). */
+const apertar = (token: string, atrasoMs = 0) =>
+  receberPulsos(banco, { token, corpo: [{ boot_id: 1, seq: ++seq, atraso_ms: atrasoMs }], segredo: SEGREDO });
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(async () => {
   await aplicarMigrations(pg);
@@ -157,7 +159,12 @@ describe("token novo, desativar e reativar (CA4, CA5, CA7)", () => {
     expect(await um(`select ativo from botao_esp32 where id = '${botao.botaoId}'`)).toEqual({ ativo: false });
     expect(await apertar(botao.token)).toMatchObject({ status: 401, corpo: { erro: "botao_desativado" } });
     expect(await contar("registro_producao")).toBe(registros);
+    await esperar(400);
     expect(await banco((tx) => mudarAtivoDoBotaoNoBanco(tx, botao.botaoId, true, autor()))).toEqual({ ok: true });
+    await esperar(400);
+    // Aperto guardado no aparelho enquanto estava desativado (há 600 ms): chega agora e não conta.
+    expect(await apertar(botao.token, 600)).toMatchObject({ status: 200, corpo: { resultados: [{ resultado: "botao_inativo" }] } });
+    expect(await contar("registro_producao")).toBe(registros);
     expect((await apertar(botao.token)).status).toBe(200);
     expect(await contar("registro_producao")).toBe(registros + 1);
     expect(await contar("registro_acao where acao = 'botao.desativado'")).toBe(1);
@@ -191,6 +198,8 @@ describe("editar nome ou mesa (CA3, CA7)", () => {
     expect(await editar(reserva.botaoId, "Reserva", 1)).toEqual({ ok: true });
     await apertar(reserva.token);
     expect(await editar(reserva.botaoId, "Reserva", 3, "7")).toEqual({ ok: true });
+    // Mais de 300 ms depois do primeiro aperto.
+    await esperar(400);
     await apertar(reserva.token);
     expect(
       await todos(`

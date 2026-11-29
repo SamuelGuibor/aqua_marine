@@ -3,16 +3,17 @@
 //
 // Cada pulso roda numa transação com a linha da Montagem travada, em ordem do aperto:
 //   já recebido (botão, ligação, sequência) → `duplicado`, nada muda;
+//   apertado enquanto o botão estava desativado → `botao_inativo`, guardado e ignorado, mesmo que chegue depois;
 //   a menos de 300 ms do anterior           → `rapido_demais`, guardado e ignorado;
 //   mesa sem operadora ou sem medida        → `mesa_pendente`, guardado, só atualiza o "último pulso";
 //   senão                                   → "+1" na mesa pela porta única de escrita (`aplicarOperacao`).
 // A hora do pulso é a do aperto: a chegada menos o atraso informado pelo botão.
 import { createHash } from "node:crypto";
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 
 import { exigirBotao, mesaPronta, type BotaoAutenticado, type MotivoBotaoRecusado } from "../auth/botao";
 import type { Banco, Tx } from "../auth/banco";
-import { botaoEsp32, pulsoEsp32 } from "../db/schema";
+import { botaoEsp32, pulsoEsp32, registroAcao } from "../db/schema";
 import {
   heartbeat,
   lotePulsos,
@@ -92,14 +93,14 @@ async function marcarUltimoPulso(tx: Tx, botaoId: string, em: Date): Promise<voi
 }
 
 /**
- * Passa do limite? Com `desde_anterior_ms` vale a medida do próprio aparelho, que não sofre com a latência da rede
- * (a hora calculada aqui é chegada − atraso, e uma chamada lenta "aproxima" dois apertos legítimos). Sem ele,
- * compara a hora do aperto com a dos pulsos já aceitos deste botão.
+ * Passa do limite? Compara a hora do aperto com a dos pulsos já aceitos deste botão. A hora calculada aqui é
+ * chegada − atraso, e uma chamada lenta "aproxima" dois apertos legítimos de chamadas diferentes: com
+ * `desde_anterior_ms` (medido no aparelho, sem a rede no meio) a comparação fica só entre os pulsos desta mesma
+ * chamada, onde a hora calculada não distorce, e a própria medida não pode ser menor que o limite.
  */
-async function rapidoDemais(tx: Tx, botaoId: string, p: Pulso, em: Date): Promise<boolean> {
-  if (p.desde_anterior_ms !== undefined && p.desde_anterior_ms !== null) {
-    return p.desde_anterior_ms < INTERVALO_MINIMO_MS;
-  }
+async function rapidoDemais(tx: Tx, botaoId: string, p: Pulso, em: Date, agora: Date): Promise<boolean> {
+  const medido = p.desde_anterior_ms ?? null;
+  if (medido !== null && medido < INTERVALO_MINIMO_MS) return true;
   const [perto] = await tx
     .select({ id: pulsoEsp32.id })
     .from(pulsoEsp32)
@@ -109,10 +110,42 @@ async function rapidoDemais(tx: Tx, botaoId: string, p: Pulso, em: Date): Promis
         inArray(pulsoEsp32.resultado, ["contou", "mesa_pendente"]),
         gt(pulsoEsp32.ocorridoEm, new Date(em.getTime() - INTERVALO_MINIMO_MS)),
         lt(pulsoEsp32.ocorridoEm, new Date(em.getTime() + INTERVALO_MINIMO_MS)),
+        medido === null ? undefined : eq(pulsoEsp32.recebidoEm, agora),
       ),
     )
     .limit(1);
   return Boolean(perto);
+}
+
+/** Um intervalo em que o botão esteve desativado e já foi reativado. */
+type Desativacao = { de: number; ate: number };
+
+/**
+ * Quando o botão esteve desativado, pelo registro de ações (gravado na mesma transação de cada mudança). O aparelho
+ * guarda os apertos enquanto é recusado e manda depois de reativado: os desse intervalo não contam.
+ */
+async function desativacoes(tx: Pick<Tx, "select">, botaoId: string): Promise<Desativacao[]> {
+  const acoes = await tx
+    .select({ acao: registroAcao.acao, em: registroAcao.ocorridoEm })
+    .from(registroAcao)
+    .where(
+      and(
+        eq(registroAcao.entidade, "botao_esp32"),
+        eq(registroAcao.entidadeId, botaoId),
+        inArray(registroAcao.acao, ["botao.desativado", "botao.reativado"]),
+      ),
+    )
+    .orderBy(asc(registroAcao.id));
+  const intervalos: Desativacao[] = [];
+  let de: number | null = null;
+  for (const a of acoes) {
+    if (a.acao === "botao.desativado") de = a.em.getTime();
+    else if (de !== null) {
+      intervalos.push({ de, ate: a.em.getTime() });
+      de = null;
+    }
+  }
+  return intervalos;
 }
 
 type Aplicado = { resultado: Exclude<ResultadoDoPulso, "invalido">; invalidar: string[] };
@@ -122,6 +155,7 @@ async function aplicarPulso(
   botao: BotaoAutenticado,
   p: Pulso,
   agora: Date,
+  desativado: readonly Desativacao[],
 ): Promise<Aplicado> {
   const [ja] = await tx
     .select({ id: pulsoEsp32.id })
@@ -139,7 +173,12 @@ async function aplicarPulso(
     mesaId: botao.mesa?.id ?? null,
   };
 
-  if (await rapidoDemais(tx, botao.id, p, em)) {
+  if (desativado.some((d) => em.getTime() >= d.de && em.getTime() < d.ate)) {
+    await tx.insert(pulsoEsp32).values({ ...linha, resultado: "botao_inativo" });
+    return { resultado: "botao_inativo", invalidar: [] };
+  }
+
+  if (await rapidoDemais(tx, botao.id, p, em, agora)) {
     await tx.insert(pulsoEsp32).values({ ...linha, resultado: "rapido_demais" });
     return { resultado: "rapido_demais", invalidar: [] };
   }
@@ -238,6 +277,7 @@ export async function receberPulsos(banco: Banco, pedido: PedidoDoBotao): Promis
   validos.sort((a, b) => b.p.atraso_ms - a.p.atraso_ms || a.p.seq - b.p.seq);
 
   const invalidar = new Set<string>();
+  const desativado = await banco((tx) => desativacoes(tx, acesso.botao.id));
   try {
     for (const { pos, p } of validos) {
       const aplicado = await banco(async (tx) => {
@@ -245,7 +285,7 @@ export async function receberPulsos(banco: Banco, pedido: PedidoDoBotao): Promis
         // Relê com o setor travado: a mesa, a operadora e a medida são as vigentes agora.
         const atual = await exigirBotao(tx, token, segredo);
         if (!atual.ok) throw new AcessoPerdido(atual.erro);
-        return aplicarPulso(tx, atual.botao, p, agora);
+        return aplicarPulso(tx, atual.botao, p, agora, desativado);
       });
       for (const tag of aplicado.invalidar) invalidar.add(tag);
       resultados[pos] = { boot_id: p.boot_id, seq: p.seq, resultado: aplicado.resultado };

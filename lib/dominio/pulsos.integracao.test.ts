@@ -238,6 +238,12 @@ describe("limite de 1 pulso a cada 300 ms por botão", () => {
     expect(resultados(await enviar(botao.token, [{ boot_id: 5, seq: 4, atraso_ms: 650 }]))).toEqual(["rapido_demais"]);
   });
 
+  it("declarar 300 ms não passa por cima do limite dentro de uma mesma chamada", async () => {
+    const botao = await novoBotao(null, "mesma chamada");
+    const corpo = Array.from({ length: 100 }, (_, i) => ({ boot_id: 9, seq: i + 1, atraso_ms: 0, desde_anterior_ms: 300 }));
+    expect(resultados(await enviar(botao.token, corpo))).toEqual(["mesa_pendente", ...Array(99).fill("rapido_demais")]);
+  });
+
   it("com desde_anterior_ms vale a medida do aparelho, mesmo com a rede aproximando as horas", async () => {
     const botao = await novoBotao(null, "latencia");
     await enviar(botao.token, [{ boot_id: 6, seq: 1, atraso_ms: 0 }], depois(1_000));
@@ -357,6 +363,32 @@ describe("recusas (CA6)", () => {
     await pg.exec(`update botao_esp32 set ativo = true where id = '${desligado.id}'`);
     expect(resultados(await enviar(desligado.token, lote))).toEqual(["duplicado"]);
     expect(await contar("registro_producao")).toBe(registros);
+  });
+});
+
+describe("apertos feitos com o botão desativado não contam depois de reativar (SCRUM-89 CA5)", () => {
+  it("o que foi apertado no intervalo é botao_inativo; antes de desativar e depois de reativar conta", async () => {
+    // A mesa 2 passa para este botão.
+    await pg.exec(`update botao_esp32 set mesa_id = null where mesa_id = '${mesas[2]}'`);
+    const botao = await novoBotao(2, "intervalo");
+    // Desativado de +200 s a +300 s, como a ação do Admin registra.
+    for (const [acao, em] of [
+      ["botao.desativado", depois(200_000)],
+      ["botao.reativado", depois(300_000)],
+    ] as const) {
+      await pg.exec(`insert into registro_acao (ator, acao, entidade, entidade_id, ocorrido_em)
+        values ('sistema', '${acao}', 'botao_esp32', '${botao.id}', '${em.toISOString()}')`);
+    }
+    const registros = await contar("registro_producao");
+    // Chega tudo aos +310 s: um aperto de antes (+190 s), dois do intervalo (+200 s e +290 s) e um de depois.
+    const saida = await enviar(
+      botao.token,
+      [190_000, 200_000, 290_000, 305_000].map((em, i) => ({ boot_id: 10, seq: i + 1, atraso_ms: 310_000 - em })),
+      depois(310_000),
+    );
+    expect(resultados(saida)).toEqual(["contou", "botao_inativo", "botao_inativo", "contou"]);
+    expect(await contar("registro_producao")).toBe(registros + 2);
+    expect(await contar(`pulso_esp32 where botao_id = '${botao.id}' and resultado = 'botao_inativo'`)).toBe(2);
   });
 });
 
