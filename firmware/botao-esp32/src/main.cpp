@@ -64,11 +64,11 @@ static bool ledAceso(uint32_t t) {
     uint32_t f = t % 2000;
     return f < 900 && (f / 150) % 2 == 0;
   }
-  if (servidorOk) return true;                   // pronto: aceso
-  if (apertosGuardados() > 0) {                  // guardando: duas piscadas e pausa
+  if (apertosGuardados() > 0) {                  // há aperto por enviar: duas piscadas e pausa
     uint32_t f = t % 1500;
     return f < 100 || (f >= 250 && f < 350);
   }
+  if (servidorOk) return true;                   // pronto e sem nada guardado: aceso
   return (t / 500) % 2 == 0;                     // conectando: pisca devagar
 }
 

@@ -122,8 +122,8 @@ A linha de cima ganha quando duas situações acontecem juntas.
 | Um apagão (ou um clarão) curto, duas vezes | Aperto registrado no botão | Nada. |
 | Pisca **bem rápido** | Token recusado (botão desativado, token antigo ou errado). Tenta de novo a cada 1 min | Conferir o Admin e o `TOKEN_DO_BOTAO`. |
 | **Três piscadas** e pausa | Fila cheia: passou de 500 apertos sem enviar e o mais antigo foi descartado | Religar a rede. Os descartados não voltam. |
-| **Aceso** direto | Pronto: Wi-Fi e sistema respondendo | Nada. |
-| **Duas piscadas** e pausa | Sem rede ou sem resposta, com apertos guardados | Não desligar o botão: os apertos estão só na memória. |
+| **Duas piscadas** e pausa | Há apertos guardados, ainda não enviados (sem rede, sem resposta ou subindo) | Não desligar o botão: os apertos estão só na memória. |
+| **Aceso** direto | Pronto: Wi-Fi e sistema respondendo, e nada por enviar | Nada. |
 | Pisca **devagar** | Conectando (sem nada guardado) | Esperar; se não passar, conferir rede, senha e endereço no monitor. |
 
 ## 7. Como funciona
