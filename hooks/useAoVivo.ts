@@ -6,12 +6,16 @@
 // - Com a aba escondida não faz nenhuma chamada; ao voltar a ficar visível consulta na hora.
 // - Depois de 5 min sem mudança recua para 30 s; volta ao intervalo da tela na primeira mudança.
 // Sem dependência nova: `fetch` + `setTimeout` encadeado (nunca duas chamadas ao mesmo tempo).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const RECUO_MS = 30_000;
 export const SEM_MUDANCA_ATE_RECUAR_MS = 5 * 60_000;
 
 export type AoVivo<T> = { dados: T | null; erro: boolean; carregando: boolean };
+export type AoVivoComRecarga<T> = AoVivo<T> & {
+  /** Consulta na hora (depois de uma escrita), sem esperar o intervalo. */
+  recarregar: () => void;
+};
 
 /** `url` com `v=<versao>` (sem versão, a própria `url`). */
 export function urlComVersao(url: string, versao: string | null): string {
@@ -45,13 +49,19 @@ export function lerResposta<T>(corpo: unknown): { mudou: false } | { mudou: true
 
 const escondida = () => document.visibilityState === "hidden";
 
-export function useAoVivo<T>(url: string, intervaloMs: number): AoVivo<T> {
-  const [estado, setEstado] = useState<AoVivo<T> & { url: string }>({
+/**
+ * `inicial`: dados já lidos pelo servidor na renderização da página (sem esqueleto na primeira pintura).
+ * A primeira consulta sai na hora mesmo assim (sem `?v=`), para não depender da idade da página.
+ */
+export function useAoVivo<T>(url: string, intervaloMs: number, inicial?: T | null): AoVivoComRecarga<T> {
+  const [estado, setEstado] = useState<AoVivo<T> & { url: string }>(() => ({
     url,
-    dados: null,
+    dados: inicial ?? null,
     erro: false,
-    carregando: true,
-  });
+    carregando: inicial == null,
+  }));
+  const consultarAgora = useRef<() => void>(() => {});
+  const recarregar = useCallback(() => consultarAgora.current(), []);
 
   useEffect(() => {
     let vivo = true;
@@ -111,6 +121,16 @@ export function useAoVivo<T>(url: string, intervaloMs: number): AoVivo<T> {
       }
     }
 
+    consultarAgora.current = () => {
+      if (!vivo) return;
+      // Uma consulta em curso pode ser anterior à escrita: cancela e consulta de novo.
+      emCurso?.abort();
+      emCurso = undefined;
+      clearTimeout(timer);
+      timer = undefined;
+      void consultar();
+    };
+
     document.addEventListener("visibilitychange", aoMudarVisibilidade);
     void consultar();
     return () => {
@@ -122,6 +142,6 @@ export function useAoVivo<T>(url: string, intervaloMs: number): AoVivo<T> {
   }, [url, intervaloMs]);
 
   // Trocou de URL: até a primeira resposta dela, nada dos dados da anterior.
-  if (estado.url !== url) return { dados: null, erro: false, carregando: true };
-  return { dados: estado.dados, erro: estado.erro, carregando: estado.carregando };
+  if (estado.url !== url) return { dados: null, erro: false, carregando: true, recarregar };
+  return { dados: estado.dados, erro: estado.erro, carregando: estado.carregando, recarregar };
 }

@@ -3,7 +3,7 @@ import { type ReactNode, Suspense } from "react";
 
 import { paginaAcessoAoSetor } from "@/lib/auth/acesso";
 import type { SituacaoSetor } from "@/lib/consultas/agora";
-import { estadoDoSetor } from "@/lib/consultas/setor";
+import { estadoDoSetorDaRequisicao } from "@/lib/consultas/setor";
 import { ROTA_SETOR, type SetorId } from "@/lib/dominio/tablets";
 
 import { EsqueletoCabecalhoOperador } from "./CabecalhoOperador";
@@ -44,7 +44,7 @@ export function TelaDoSetor({ setor, sufixo, children }: TelaDoSetorProps) {
 
 async function situacaoAgora(setor: SetorId): Promise<SituacaoSetor> {
   try {
-    return (await estadoDoSetor(setor)).situacao;
+    return (await estadoDoSetorDaRequisicao(setor)).situacao;
   } catch (erro) {
     unstable_rethrow(erro);
     // Sem leitura agora: a pílula começa em "Sem produção hoje" e o polling corrige na próxima consulta.

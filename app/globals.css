@@ -25,6 +25,11 @@
     overscroll-behavior: none;
   }
 
+  /* Sobreposição aberta (SCRUM-27): a página de trás não rola. */
+  html:has(dialog[data-sobreposicao][open]) {
+    overflow: hidden;
+  }
+
   button {
     cursor: pointer;
     touch-action: manipulation;

@@ -126,7 +126,15 @@ describe("resumoAgora no banco", () => {
       faltam: 30,
       ritmo: 29,
       previsao: "16:38",
-      situacao: "rodando",
+      // Último registro às 14:10 (17:10Z) e são 15:36: passou dos 10 min da Injetora.
+      situacao: "parado_sem_motivo",
+      paradoDesde: "2026-11-27T17:10:00.000Z",
+      parada: {
+        tipo: "parado_sem_motivo",
+        desde: "2026-11-27T17:10:00.000Z",
+        avisoEm: "2026-11-27T17:20:00.000Z",
+        minutosLimite: 10,
+      },
       versao: 12,
       primeiroEm: "2026-11-27T10:22:00.000Z",
       ultimoEm: "2026-11-27T17:10:00.000Z",
@@ -174,7 +182,19 @@ describe("estadoDoSetor no banco", () => {
     expect(e.totais.valor).toBe(240);
     expect(e.totais.valor).toBe(resumo.setores[0].valor);
     expect(e.totais.valor).toBe(await somaDaView("inj"));
-    expect(e).toMatchObject({ setorId: "inj", nome: "Injetora", dia: DIA, versao: "2026-11-27:12", situacao: "rodando" });
+    expect(e).toMatchObject({
+      setorId: "inj",
+      nome: "Injetora",
+      dia: DIA,
+      versao: "2026-11-27:12~m270",
+      situacao: "parado_sem_motivo",
+      parada: { tipo: "parado_sem_motivo", desde: "2026-11-27T17:10:00.000Z" },
+      lotesHoje: 1,
+      loteAnterior: null,
+      estoque: null,
+      operadoras: null,
+      producaoMontagem: null,
+    });
     expect(e.config).toMatchObject({ meta: 270, minutosAvisoParada: 10 });
     expect(e.config.medidas.map((m) => m.comprimentoM)).toEqual([2, 3, 4, 5]);
     expect(e.jornada).toMatchObject({ fechadaEm: null, abertaEm: "2026-11-27T10:22:00.000Z" });
@@ -213,5 +233,138 @@ describe("estadoDoSetor no banco", () => {
     expect(e.config.placasPorPacote).toEqual({ padrao: 10, min: 1, max: 30 });
     expect(await estadoDoSetorSeMudou("tes", e.versao, opcoes(AGORA))).toEqual({ mudou: false });
     expect("mudou" in (await estadoDoSetorSeMudou("tes", "2026-11-27:0", opcoes(AGORA)))).toBe(false);
+  });
+});
+
+describe("estado do setor: lotes, estoque e Montagem (SCRUM-52, 53, 54, 59)", () => {
+  it("Teste & Embalagem: lotes de hoje, o último fechado, estoque por medida (— sem movimento) e OP abertas", async () => {
+    const j = jornadas[`tes:${DIA}`];
+    await pg.exec(`
+      insert into lote (id, setor_id, jornada_id, dia, medida_id, sequencia, aberto_em, fechado_em, motivo_fechamento)
+      values ('${uuid()}', 'tes', '${jornadas[`tes:${ONTEM}`]}', '${ONTEM}', 1, 1, '${ONTEM}T10:00:00Z', '${ONTEM}T20:00:00Z', 'fim_do_dia');
+      insert into lote (id, setor_id, jornada_id, dia, medida_id, sequencia, aberto_em, fechado_em, motivo_fechamento)
+      values ('${uuid()}', 'tes', '${j}', '${DIA}', 2, 1, '${DIA}T10:30:00Z', '${DIA}T12:00:00Z', 'manual');`);
+    const fechado = uuid();
+    await pg.exec(`
+      insert into lote (id, setor_id, jornada_id, dia, medida_id, sequencia, aberto_em, fechado_em, motivo_fechamento)
+      values ('${fechado}', 'tes', '${j}', '${DIA}', 2, 2, '${DIA}T12:00:00Z', '${DIA}T14:00:00Z', 'troca_medida');
+      insert into lote (id, setor_id, jornada_id, dia, medida_id, sequencia, aberto_em)
+      values ('${uuid()}', 'tes', '${j}', '${DIA}', 3, 3, '${DIA}T14:00:00Z');
+      insert into estoque_movimento (tipo, medida_id, pacotes, placas, motivo, usuario_id, ocorrido_em)
+      values ('saldo_inicial', 2, 384, 3840, 'teste', '${admin}', '${DIA}T09:00:00Z'),
+             ('ajuste', 3, 5, 50, 'teste', '${admin}', '${DIA}T09:00:00Z'),
+             ('ajuste', 3, -5, -50, 'teste', '${admin}', '${DIA}T09:05:00Z');
+      insert into ordem_producao (medida_id, pacotes_pedidos, estado, criada_por)
+      values (2, 10, 'aberta', '${admin}'), (3, 5, 'em_producao', '${admin}'), (1, 3, 'concluida', '${admin}');`);
+
+    const e = await estadoDoSetor("tes", opcoes(AGORA));
+    expect(e.lotesHoje).toBe(3);
+    expect(e.loteAnterior).toEqual({
+      id: fechado,
+      medidaId: 2,
+      sequencia: 2,
+      fechadoEm: "2026-11-27T14:00:00.000Z",
+      motivo: "troca_medida",
+    });
+    // Medida 3 teve movimento (saldo 0); 2 e 5 m nunca: `null` ("—").
+    expect(e.estoque).toEqual({
+      porMedida: [
+        { medidaId: 1, pacotes: null },
+        { medidaId: 2, pacotes: 384 },
+        { medidaId: 3, pacotes: 0 },
+        { medidaId: 4, pacotes: null },
+      ],
+      opsAbertas: 2,
+    });
+    expect(e.mesas).toBeNull();
+  });
+
+  it("Montagem: último toque e botão por mesa, operadoras ativas com as mesas, produção por mesa/operadora/medida", async () => {
+    await pg.exec(`insert into botao_esp32 (nome, mesa_id, porta, criado_por)
+      values ('Botão 2', (select id from mesa where numero = 2), 1, '${admin}')`);
+    const { id: bia } = await um<{ id: string }>("insert into operadora (nome) values ('TESTE Bia') returning id");
+    await um("insert into operadora (nome, ativa, desativada_em) values ('TESTE Removida', false, now()) returning id");
+
+    const e = await estadoDoSetor("mon", opcoes(AGORA));
+    expect(e.mesas?.[0]).toMatchObject({ numero: 1, ultimoEm: "2026-11-27T12:00:00.000Z", temBotao: false, botaoPorta: null });
+    expect(e.mesas?.[1]).toMatchObject({ numero: 2, ultimoEm: null, temBotao: true, botaoPorta: 1, operadoraId: null });
+    expect(e.mesas).toHaveLength(6);
+    expect(e.operadoras).toEqual([
+      { id: ana, nome: "TESTE Ana", mesas: [1] },
+      { id: bia, nome: "TESTE Bia", mesas: [] },
+    ]);
+    expect(e.producaoMontagem?.toSorted((a, b) => a.placas - b.placas)).toEqual([
+      { mesaId: mesa1, operadoraId: null, operadoraNome: null, medidaId: 2, placas: 3, ultimoEm: "2026-11-27T11:30:00.000Z" },
+      { mesaId: mesa1, operadoraId: ana, operadoraNome: "TESTE Ana", medidaId: 2, placas: 4, ultimoEm: "2026-11-27T12:00:00.000Z" },
+    ]);
+    expect(e.lotesHoje).toBe(0);
+    expect(e.loteAnterior).toBeNull();
+    expect(e.estoque).toBeNull();
+  });
+});
+
+describe("parada no polling (SCRUM-47)", () => {
+  it("setor rodando leva o prazo na versão: a mesma versão vale até o limite e depois traz parado_sem_motivo", async () => {
+    // Um toque na Injetora às 15:30 (18:30Z): rodando até 15:40.
+    await registro({ setor: "inj", tipo: "inj_boa1", quantidade: 1, placas: 1, em: `${DIA}T18:30:00Z`, lote: loteInj });
+    await pg.exec("update setor_estado set versao = versao + 1 where setor_id = 'inj'");
+
+    const r = await resumoAgora(AGORA, leitor);
+    expect(r.setores[0]).toMatchObject({ situacao: "rodando", parada: null });
+    const prazo = Date.parse("2026-11-27T18:40:00Z");
+    expect(r.versao).toBe(`2026-11-27:13.4.10:${prazo}`);
+
+    expect(await resumoAgoraSeMudou(r.versao, new Date(prazo - 1000), leitor)).toEqual({ mudou: false });
+    const depois = (await resumoAgoraSeMudou(r.versao, new Date(prazo + 60_000), leitor)) as ResumoAgora;
+    expect(depois.setores[0]).toMatchObject({ situacao: "parado_sem_motivo", paradoDesde: "2026-11-27T18:30:00.000Z" });
+    expect(depois.versao).toBe("2026-11-27:13.4.10");
+
+    // O estado do setor faz o mesmo.
+    const e = await estadoDoSetor("inj", opcoes(AGORA));
+    expect(e.versao).toBe(`2026-11-27:13:${prazo}~m270`);
+    expect(await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo - 1000)))).toEqual({ mudou: false });
+    const eDepois = (await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo)))) as EstadoDoSetor;
+    expect(eDepois.situacao).toBe("parado_sem_motivo");
+
+    // Meta nova (vigência do RH) sem subir setor_estado.versao: a consulta seguinte já traz a meta nova
+    // (SCRUM-52 CA2); OP nova muda a assinatura do Teste (SCRUM-59 CA4).
+    await pg.exec(`insert into meta_setor (id, setor_id, placas_dia, vigente_de) values ('${uuid()}', 'inj', 300, '${DIA}')`);
+    const comMeta = (await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo - 1000)))) as EstadoDoSetor;
+    expect(comMeta.config.meta).toBe(300);
+    expect(comMeta.versao).toBe(`2026-11-27:13:${prazo}~m300`);
+    const tes = await estadoDoSetor("tes", opcoes(AGORA));
+    expect(tes.versao.endsWith(`~m270o${tes.estoque?.opsAbertas}`)).toBe(true);
+    await pg.exec(`delete from meta_setor where setor_id = 'inj' and vigente_de = '${DIA}' and placas_dia = 300`);
+  });
+
+  it("pausa aberta deixa o setor pausado (com a categoria); o Não parou reinicia a contagem", async () => {
+    await pg.exec(`insert into pausa (id, setor_id, dia, jornada_id, inicio, origem, categoria_id, motivo_texto, planejada)
+      values ('${uuid()}', 'tes', '${DIA}', '${jornadas[`tes:${DIA}`]}', '${DIA}T18:20:00Z', 'operador',
+        (select id from pausa_categoria where nome = 'Manutenção'), 'Compressor / ar', false)`);
+    await pg.exec(`insert into aviso_dispensado (id, setor_id, aviso_em, dispensado_em)
+      values ('${uuid()}', 'inj', '${DIA}T18:40:00Z', '${DIA}T18:41:00Z')`);
+
+    const r = await resumoAgora(new Date("2026-11-27T18:45:00Z"), leitor);
+    expect(r.setores[2]).toMatchObject({
+      situacao: "pausado",
+      pausaCategoria: "Manutenção",
+      parada: { tipo: "pausado", categoria: "Manutenção", motivo: "Compressor / ar", desde: "2026-11-27T18:20:00.000Z", planejada: false },
+    });
+    // Injetora: último registro 18:30, Não parou às 18:41 → rodando até 18:51.
+    expect(r.setores[0]).toMatchObject({ situacao: "rodando" });
+    expect(r.versao.endsWith(`:${Date.parse("2026-11-27T18:51:00Z")}`)).toBe(true);
+    const e = await estadoDoSetor("tes", opcoes(AGORA));
+    expect(e.parada).toMatchObject({ tipo: "pausado", categoria: "Manutenção" });
+  });
+});
+
+describe("meta por vigência (SCRUM-51)", () => {
+  it("a meta nova vale do dia dela em diante; o dia anterior continua com a antiga", async () => {
+    await pg.exec(`insert into meta_setor (setor_id, placas_dia, vigente_de) values ('inj', 300, '${DIA}')`);
+    const r = await resumoAgora(AGORA, leitor);
+    expect(r.setores.map((s) => s.meta)).toEqual([300, 270, 270]);
+    expect((await lerConfigDoSetor("inj", DIA, leitor)).meta).toBe(300);
+    expect((await lerConfigDoSetor("inj", ONTEM, leitor)).meta).toBe(270);
+    expect((await estadoDoSetor("inj", opcoes(AGORA))).config.meta).toBe(300);
   });
 });

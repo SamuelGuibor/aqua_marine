@@ -42,6 +42,10 @@ Vazio ("—" na tela) é `null`. Percentuais saem como número (`86.3`); a tela 
 | `projecao` | round(feito + fazPorDia cru × restantes) | 1.504 + 300,8 × 15 = 6.016 |
 | `aFrente` | projeção − meta do mês (ou `atras`) | 6.016 − 5.670 = +346 |
 | `metaDoDiaGrafico` | meta Montagem + meta Teste | 270 + 270 = 540 |
+| `metaVigente` | linha de `meta_setor` do setor com maior `vigente_de` ≤ dia; sem linha = 270 (`META_DO_DIA_PADRAO`) | 270 desde 01 e 300 desde 10: dia 09 = 270, dia 10 = 300 |
+
+A meta das telas vem só daqui: `lerMetasDoDia` (em `lib/consultas/agora.ts`) lê `meta_setor` e entra em
+`DadosDoAgora.metas` (resumo) e em `ConfigDoSetor.meta` (estado do setor, cache `config:metas`).
 
 Montagem e Teste do Desempenho: 1.696 → 339 / 265 / 6.784; 1.440 → 288 / 282 / 5.760.
 
@@ -77,6 +81,23 @@ Montagem e Teste do Desempenho: 1.696 → 339 / 265 / 6.784; 1.440 → 288 / 282
 | `totalMontagem` | soma das operadoras | 31 + 21 + 44 + 31 = 127 |
 | `operadorasSemMesa` | produção hoje e nenhuma mesa atual | — |
 
+## `pausas.ts` (parada do setor, SCRUM-47)
+| Conta | Fórmula | Exemplo (teste) |
+|---|---|---|
+| `ultimaAtividade` | maior entre o último registro de hoje (qualquer natureza), o fim da última pausa e o último "Não parou" (`aviso_dispensado`) | registro 15:24, "Não parou" 15:35 → 15:35 |
+| `detectarParada` | `fechado` (dia fechado) > `pausado` (pausa com `fim` nulo) > `parado_sem_motivo` (agora ≥ última atividade + `minutos_aviso_parada`) > `sem_producao` (nenhum registro hoje) / `rodando` | Injetora (10 min): 9 min → rodando; 12 min → parado, `desde` = último registro; pausa aberta → pausado |
+| `MINUTOS_AVISO_PADRAO` | limite sem linha em `setor_config` | 10 · 15 · 15 |
+
+- `desde` da parada sem motivo é a última atividade (não a hora do aviso); `avisoEm` = desde + limite.
+  O `desde` da pausa é o início dela; pausa sem categoria aparece como "Sem motivo".
+- O resumo (`/api/agora`) e o estado do setor (`/api/tablet/estado`) trazem `situacao` e `parada`; os minutos
+  correm no aparelho a partir de `desde` e `atualizadoEm`.
+- **Versão com prazo.** A parada sem motivo aparece sem escrita nova: enquanto algum setor está `rodando`,
+  a versão leva o instante em que ele vira parado (`AAAA-MM-DD:versao:<ms>`, ou `…:vInj.vMon.vTes:<ms>` no
+  agregado; o menor dos três). O `?v=` vale até esse instante (`versaoAindaVale`); depois, a leitura monta tudo
+  de novo. Sem setor rodando, a versão é só a base. Quem separa a versão por `:` continua lendo `[dia, versao]`.
+- Fica no SCRUM-47: as operações de pausa no sync, a lacuna sem resposta e `temposDoDia`.
+
 ## `lotes.ts` (contas puras do toque)
 | Conta | Fórmula | Exemplo (teste) |
 |---|---|---|
@@ -96,9 +117,36 @@ Montagem e Teste do Desempenho: 1.696 → 339 / 265 / 6.784; 1.440 → 288 / 282
 | `aplicarOperacao(tx, item, ctx)` | `sincronizar`; depois `POST /api/pulsos` (SCRUM-88) | `registro`, `registro.desfazer`, `lote.fechar`, `jornada.fechar`; regra que recusa lança `OperacaoRejeitada` |
 | `fecharJornada(tx, …)` | `jornada.fechar` e o cron (SCRUM-44) | fecha o lote aberto (`fim_do_dia`) e o dia; total zero exige `confirmouZero` (manual) |
 | `fecharDiasAbertos(banco, agora)` | `GET /api/cron/fechar-dia` | fecha toda jornada aberta de dia anterior com a hora do último registro |
+| `executarAcaoMontagem(banco, { corpo, tabletId, vinculoId })` | `POST /api/tablet/montagem` (SCRUM-53, SCRUM-55) | operadora e medida da mesa, nova mesa, corrigir quantidade, nova operadora, remover operadora |
 
 Motivos de rejeição (`operacao_tablet.motivo_rejeicao`): `dado_invalido`, `outro_setor`, `tablet_revogado`,
 `depende_de_rejeitada`, `sem_saldo`, `lote_fechado`, `mesa_sem_configuracao`, `ja_desfeito`, `falta_confirmar_zero`.
+
+### Pacote e estoque (SCRUM-58, SCRUM-56 CA3, SCRUM-59 CA2)
+- Todo `tes_pacote` grava, na mesma transação, um `estoque_movimento` `entrada` com `pacotes` = ±1, as `placas`
+  do registro, a medida, o `registro_id` e o tablet. Desfazer grava a entrada contrária, ligada ao registro do desfazer.
+  O sync invalida as tags `estoque` e `op`.
+- **"−1 de pacote"** (`ajuste`, −1): o servidor tira o último pacote (`toque`) do lote que ainda não foi estornado
+  (nem desfeito, nem tirado por um "−1" que continua valendo), copia as placas **dele** (pacote de 8 devolve 8) e grava
+  `estorna_id` apontando para ele. `placasNoPacote` só vale no toque. Sem pacote no lote: `sem_saldo`.
+- Tirar pacote (−1 ou desfazer de pacote) que deixaria o estoque físico da medida negativo: `sem_saldo`.
+- Desfazer de um pacote já tirado por um "−1": `ja_desfeito`. Desfazer do "−1" devolve o pacote (e ele volta a
+  poder ser tirado). O banco só garante "um desfazer por toque" (índice); "um −1 por pacote" é garantido aqui,
+  com a linha do setor travada.
+
+### Montagem: mesas e operadoras (SCRUM-53, SCRUM-55)
+- Só tablet vinculado à Montagem. Cada ação leva `id` (UUID do aparelho): o mesmo `id` aplica uma vez só (fica em
+  `operacao_tablet` como `aplicada`; recusa não fica). Toda escrita sobe a versão do `mon` e grava `registro_acao`
+  com ator tablet; ação sem mudança (mesmo valor, mesa já criada, operadora já removida) não grava nem sobe a versão.
+- `mesa.criar`: número = maior + 1 (contando mesas desativadas), com o setor travado; o id da mesa vem do aparelho.
+- `mesa.corrigir`: grava a diferença entre o total de hoje desejado e o atual da mesa como **ajuste ±N do tablet**
+  (`registro_producao`, natureza `ajuste`) na operadora e na medida atuais; o motivo vai no `registro.corrigido`.
+  Diferença 0 não grava; mesa sem operadora ou sem medida: `mesa_sem_configuracao`. Não usa `correcao_registro`
+  porque ele exige `usuario_id` (é a correção do RH, SCRUM-73).
+- `operadora.criar`: nome sem espaços nas pontas; igual a uma ativa (sem diferenciar maiúsculas): `nome_repetido`.
+- `operadora.remover`: `ativa = false`, `desativada_em` e solta de todas as mesas na mesma transação. Nada é apagado.
+- Respostas: `{ ok: true, versao }` ou `{ ok: false, erro }` com `dado_invalido` (400), `nao_encontrado` (404),
+  `nome_repetido` e `mesa_sem_configuracao` (409).
 
 ## Divergências com o protótipo
 - **Esperado até ontem**: o protótipo mostra 24% (5 dias com produção ÷ 21); a regra decidida no card é

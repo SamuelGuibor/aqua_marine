@@ -9,3 +9,8 @@ export const tagDoMes = (setor: string, dia: string) => `mes:${setor}:${dia.slic
 
 /** As duas tags que um dia do setor invalida. */
 export const tagsDoDia = (setor: string, dia: string) => [tagDoDia(setor, dia), tagDoMes(setor, dia)];
+
+/** Estoque e Ordens de Produção (síntese §3.4): todo pacote do Teste mexe nos dois. */
+export const TAG_ESTOQUE = "estoque";
+export const TAG_OP = "op";
+export const TAGS_ESTOQUE: readonly string[] = [TAG_ESTOQUE, TAG_OP];

@@ -1,18 +1,23 @@
 // Estado do setor para o tablet (SCRUM-39): configuração, jornada de hoje, lote aberto com totais,
-// totais do dia por tipo, últimos 50 registros e, na Montagem, as mesas. Só de servidor.
-// "Hoje" não é cacheado (leitura direta); só a configuração (`configDoSetor`) usa `use cache`.
+// totais do dia por tipo, últimos 50 registros, a parada (SCRUM-47) e, por setor: lotes de hoje
+// (Injetora e Teste), estoque e OP (Teste, SCRUM-59), mesas, operadoras e produção por mesa (Montagem).
+// Só de servidor. "Hoje" não é cacheado (leitura direta); só a configuração (`configDoSetor`) usa `use cache`.
 // Não confere o tablet: quem chama (a rota `/api/tablet/estado`) é que confere.
 //
 // `montarEstado` é pura (recebe as linhas lidas e o "agora"); `lerDadosDoSetor` lê o banco.
-import { type AnyColumn, and, desc, eq, isNull, sql } from "drizzle-orm";
+import { cache } from "react";
+import { type AnyColumn, and, count, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { dbLeitura } from "../db/cliente";
 import {
+  botaoEsp32,
+  estoqueMovimento,
   jornada,
   lote,
   medida,
   mesa,
   operadora,
+  ordemProducao,
   registroProducao,
   setor,
   setorConfig,
@@ -20,20 +25,23 @@ import {
   vMontagemDia,
   vProducaoDia,
 } from "../db/schema";
-import {
-  SEM_PRODUCAO,
-  type TipoRegistro,
-  valorDoSetor,
-} from "../dominio/producao";
+import { SEM_PRODUCAO, type TipoRegistro, valorDoSetor } from "../dominio/producao";
+import { versaoAindaVale, versaoComPrazo, versaoDoSetor } from "../dominio/setor-estado";
 import type { SetorId } from "../dominio/tablets";
-import { versaoDoSetor } from "../dominio/setor-estado";
 import { diaDe } from "../dominio/tempo";
 import {
+  type AtividadeDoSetor,
   type Leitor,
+  lerAtividade,
+  lerMetasDoDia,
+  META_DO_DIA_PADRAO,
+  metaDoDia,
+  type ParadaDoSetor,
+  paradaDoSetor,
+  prazoDaParada,
   type SemMudanca,
   type SituacaoSetor,
-  metaDoDia,
-  situacaoDoSetor,
+  situacaoDaParada,
 } from "./agora";
 
 // ---------------------------------------------------------------------------
@@ -44,7 +52,7 @@ export type MedidaDaConfig = { id: number; comprimentoM: number; areaM2: number;
 
 export type ConfigDoSetor = {
   setorId: SetorId;
-  /** Meta do dia (270 fixo até o SCRUM-51, de `metaDoDia`). */
+  /** Meta do dia por vigência (`meta_setor`, SCRUM-51); sem linha vigente = 270. */
   meta: number;
   /** Minutos sem toque até o aviso de parada; `null` se o setor não tem linha em `setor_config`. */
   minutosAvisoParada: number | null;
@@ -63,7 +71,7 @@ export async function lerConfigDoSetor(
   dia: string,
   db: Leitor,
 ): Promise<ConfigDoSetor> {
-  const [configs, medidas] = await Promise.all([
+  const [configs, medidas, metas] = await Promise.all([
     db.select().from(setorConfig).where(eq(setorConfig.setorId, setorId)),
     db
       .select({
@@ -75,11 +83,12 @@ export async function lerConfigDoSetor(
       .from(medida)
       .where(eq(medida.ativa, true))
       .orderBy(medida.ordem),
+    lerMetasDoDia(dia, db, [setorId]),
   ]);
   const c = configs[0];
   return {
     setorId,
-    meta: metaDoDia(setorId, dia),
+    meta: metaDoDia(setorId, metas),
     minutosAvisoParada: c?.minutosAvisoParada ?? null,
     placasPorPacote: {
       padrao: c?.placasPorPacotePadrao ?? null,
@@ -151,6 +160,7 @@ export type RegistroRecente = {
   mesaId: string | null;
   operadoraId: string | null;
   origem: "tablet" | "esp32" | "rh";
+  /** Desfazer: o toque desfeito; `−1` de pacote: o pacote estornado. */
   estornaId: string | null;
   ocorridoEm: string;
 };
@@ -165,21 +175,67 @@ export type MesaDoSetor = {
   quantidade: number;
   /** Placas montadas hoje nesta mesa pela operadora atual. */
   quantidadeOperadora: number;
+  /** Último `mon_placa` de natureza `toque` de hoje na mesa (ISO); `null` sem toque hoje ("último pulso"). */
+  ultimoEm: string | null;
+  /** A mesa tem `botao_esp32` ativo vinculado (hoje, nenhuma). */
+  temBotao: boolean;
+  /** `botao_esp32.porta` do botão ativo da mesa; `null` sem botão (ou botão sem porta). */
+  botaoPorta: number | null;
+};
+
+/** Operadora ativa da Montagem, com os números das mesas ativas em que está (crescentes). */
+export type OperadoraDoSetor = { id: string; nome: string; mesas: number[] };
+
+/** Linha de `v_montagem_dia` de hoje: placas por mesa, operadora e medida (as raias usam). */
+export type ProducaoDaMontagem = {
+  mesaId: string | null;
+  operadoraId: string | null;
+  /** Nome mesmo de operadora já removida (o histórico não perde o nome). */
+  operadoraNome: string | null;
+  medidaId: number;
+  placas: number;
+  /** Último registro (qualquer natureza) desta combinação hoje, ISO. */
+  ultimoEm: string;
+};
+
+export type LoteAnterior = {
+  id: string;
+  medidaId: number;
+  sequencia: number;
+  fechadoEm: string;
+  motivo: "manual" | "troca_medida" | "fim_do_dia" | "virada_do_dia";
+};
+
+/** Estoque físico e OP abertas (Teste & Embalagem, SCRUM-59). */
+export type EstoqueDoSetor = {
+  /** Uma linha por medida ativa, na ordem do cadastro; `pacotes` = Σ `estoque_movimento.pacotes`, `null` = nenhum movimento. */
+  porMedida: { medidaId: number; pacotes: number | null }[];
+  /** OP em estado `aberta` ou `em_producao`, de qualquer medida. */
+  opsAbertas: number;
 };
 
 export type EstadoDoSetor = {
   setorId: SetorId;
   nome: string;
   dia: string;
-  /** `AAAA-MM-DD:versao` (`setor_estado.versao`); o dia entra para a virada da meia-noite. */
+  /**
+   * `AAAA-MM-DD:versao` (`setor_estado.versao`), com `:<ms>` (prazo) quando o setor rodando vira parado sozinho
+   * nesse instante. O dia entra para a virada da meia-noite. Opaca para o cliente.
+   */
   versao: string;
   /** Hora do servidor (ISO). */
   atualizadoEm: string;
   situacao: SituacaoSetor;
+  /** A pausa aberta ou a parada sem motivo; `null` nas outras situações. */
+  parada: ParadaDoSetor | null;
   config: ConfigDoSetor;
   jornada: JornadaDeHoje | null;
   /** Só Injetora e Teste & Embalagem; `null` na Montagem ou sem lote aberto. */
   lote: LoteAberto | null;
+  /** Lotes do setor com `dia` = hoje (fechados + o aberto). Montagem = 0. */
+  lotesHoje: number;
+  /** O último lote FECHADO do setor hoje ("Lote 3 m fechado · novo lote 4 m"); `null` na Montagem ou sem nenhum. */
+  loteAnterior: LoteAnterior | null;
   totais: {
     /** O mesmo número do `resumoAgora` (placas que contam). Sem registro = 0. */
     valor: number;
@@ -190,8 +246,14 @@ export type EstadoDoSetor = {
   };
   /** Últimos 50 registros de hoje, do mais novo para o mais antigo. */
   ultimosRegistros: RegistroRecente[];
-  /** Só Montagem (mesas ativas, por número); `null` nos outros setores. */
+  /** Só Montagem (mesas ativas, por número, configuradas ou não); `null` nos outros setores. */
   mesas: MesaDoSetor[] | null;
+  /** Só Montagem (operadoras ativas, por nome); `null` nos outros setores. */
+  operadoras: OperadoraDoSetor[] | null;
+  /** Só Montagem: `v_montagem_dia` de hoje; `null` nos outros setores. */
+  producaoMontagem: ProducaoDaMontagem[] | null;
+  /** Só Teste & Embalagem; `null` nos outros setores. */
+  estoque: EstoqueDoSetor | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -211,6 +273,8 @@ export type DadosDoSetor = {
     fechadaEm: Date | null;
   }) | null;
   lote: (Omit<LoteAberto, "abertoEm"> & { abertoEm: Date }) | null;
+  lotesHoje: number;
+  loteAnterior: (Omit<LoteAnterior, "fechadoEm"> & { fechadoEm: Date }) | null;
   linhasDoDia: readonly LinhaDoDiaDoSetor[];
   ultimos: readonly (Omit<RegistroRecente, "ocorridoEm"> & { ocorridoEm: Date })[];
   mesas:
@@ -220,10 +284,19 @@ export type DadosDoSetor = {
         operadoraId: string | null;
         operadoraNome: string | null;
         medidaId: number | null;
+        ultimoEm: Date | null;
+        temBotao: boolean;
+        botaoPorta: number | null;
       }[]
     | null;
+  /** Operadoras ativas (só Montagem). */
+  operadoras: readonly { id: string; nome: string }[] | null;
   /** Linhas de `v_montagem_dia` de hoje (só Montagem). */
-  montagem: readonly { mesaId: string | null; operadoraId: string | null; placas: number }[];
+  montagem: readonly (Omit<ProducaoDaMontagem, "ultimoEm"> & { ultimoEm: Date })[];
+  /** Pausa aberta, fim da última pausa, última dispensa e limite (SCRUM-47). */
+  atividade?: AtividadeDoSetor;
+  /** Σ pacotes e nº de movimentos por medida, e OP abertas (só Teste & Embalagem). */
+  estoque: { porMedida: readonly { medidaId: number; pacotes: number; movimentos: number }[]; opsAbertas: number } | null;
 };
 
 export { versaoDoSetor };
@@ -240,17 +313,27 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
   }
   const tempos = (f: (l: LinhaDoDiaDoSetor) => number, pega: (...n: number[]) => number) =>
     d.linhasDoDia.length ? new Date(pega(...d.linhasDoDia.map(f))).toISOString() : null;
+  const ultimoEm = tempos((l) => l.ultimoEm.getTime(), Math.max);
 
   const somaMontagem = (filtro: (l: DadosDoSetor["montagem"][number]) => boolean) =>
     d.montagem.filter(filtro).reduce((s, l) => s + l.placas, 0);
+
+  const estadoParada = paradaDoSetor(d.setorId, {
+    agora,
+    fechado: Boolean(d.jornada?.fechadaEm),
+    ultimoRegistroEm: ultimoEm ? new Date(ultimoEm) : null,
+    atividade: d.atividade,
+  });
+  const { situacao, parada } = situacaoDaParada(estadoParada);
 
   return {
     setorId: d.setorId,
     nome: d.nome,
     dia: d.dia,
-    versao: versaoDoSetor(d.dia, d.versao),
+    versao: versaoComPrazo(versaoDoSetor(d.dia, d.versao), prazoDaParada(estadoParada)),
     atualizadoEm: agora.toISOString(),
-    situacao: situacaoDoSetor(d.linhasDoDia.length > 0, d.jornada),
+    situacao,
+    parada,
     config: d.config,
     jornada: d.jornada && {
       ...d.jornada,
@@ -258,6 +341,8 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
       fechadaEm: d.jornada.fechadaEm?.toISOString() ?? null,
     },
     lote: d.lote && { ...d.lote, abertoEm: d.lote.abertoEm.toISOString() },
+    lotesHoje: d.lotesHoje,
+    loteAnterior: d.loteAnterior && { ...d.loteAnterior, fechadoEm: d.loteAnterior.fechadoEm.toISOString() },
     totais: {
       valor: bruto === SEM_PRODUCAO ? 0 : bruto,
       porTipo: [...porTipo.values()],
@@ -269,7 +354,7 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
         ciclos,
       })),
       primeiroEm: tempos((l) => l.primeiroEm.getTime(), Math.min),
-      ultimoEm: tempos((l) => l.ultimoEm.getTime(), Math.max),
+      ultimoEm,
     },
     ultimosRegistros: d.ultimos.map((r) => ({ ...r, ocorridoEm: r.ocorridoEm.toISOString() })),
     mesas:
@@ -280,7 +365,26 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
           m.operadoraId === null
             ? 0
             : somaMontagem((l) => l.mesaId === m.id && l.operadoraId === m.operadoraId),
+        ultimoEm: m.ultimoEm?.toISOString() ?? null,
       })) ?? null,
+    operadoras:
+      d.operadoras?.map((o) => ({
+        id: o.id,
+        nome: o.nome,
+        mesas: (d.mesas ?? [])
+          .filter((m) => m.operadoraId === o.id)
+          .map((m) => m.numero)
+          .toSorted((a, b) => a - b),
+      })) ?? null,
+    producaoMontagem:
+      d.setorId === "mon" ? d.montagem.map((l) => ({ ...l, ultimoEm: l.ultimoEm.toISOString() })) : null,
+    estoque: d.estoque && {
+      porMedida: d.config.medidas.map((m) => {
+        const linha = d.estoque!.porMedida.find((e) => e.medidaId === m.id);
+        return { medidaId: m.id, pacotes: linha && linha.movimentos > 0 ? linha.pacotes : null };
+      }),
+      opsAbertas: d.estoque.opsAbertas,
+    },
   };
 }
 
@@ -292,6 +396,7 @@ const ULTIMOS = 50;
 const soma = (coluna: AnyColumn) =>
   sql<number>`coalesce(sum(${coluna}), 0)::int`.mapWith(Number);
 const quando = (v: Date | string | null) => (v === null ? null : new Date(v));
+const nada = <T>(valor: T) => Promise.resolve(valor);
 
 /** Versão do setor (uma linha por chave primária). */
 export async function lerVersaoDoSetor(setorId: SetorId, db: Leitor): Promise<number> {
@@ -302,6 +407,78 @@ export async function lerVersaoDoSetor(setorId: SetorId, db: Leitor): Promise<nu
   return Number(linha?.versao ?? 0);
 }
 
+/** Estoque físico por medida (Σ pacotes, nº de movimentos) e OP abertas. */
+/** OP em estado `aberta` ou `em_producao`, de qualquer medida (SCRUM-59). */
+async function lerOpsAbertas(db: Leitor): Promise<number> {
+  const [ops] = await db
+    .select({ n: count() })
+    .from(ordemProducao)
+    .where(inArray(ordemProducao.estado, ["aberta", "em_producao"]));
+  return Number(ops?.n ?? 0);
+}
+
+async function lerEstoque(db: Leitor): Promise<NonNullable<DadosDoSetor["estoque"]>> {
+  const [porMedida, ops] = await Promise.all([
+    db
+      .select({
+        medidaId: estoqueMovimento.medidaId,
+        pacotes: soma(estoqueMovimento.pacotes),
+        movimentos: count(),
+      })
+      .from(estoqueMovimento)
+      .groupBy(estoqueMovimento.medidaId),
+    lerOpsAbertas(db),
+  ]);
+  return {
+    porMedida: porMedida.map((l) => ({ ...l, pacotes: Number(l.pacotes), movimentos: Number(l.movimentos) })),
+    opsAbertas: ops,
+  };
+}
+
+/** Mesas ativas com o último toque de hoje e o botão (só Montagem). */
+async function lerMesas(dia: string, db: Leitor): Promise<NonNullable<DadosDoSetor["mesas"]>> {
+  const [mesas, ultimos, botoes] = await Promise.all([
+    db
+      .select({
+        id: mesa.id,
+        numero: mesa.numero,
+        operadoraId: mesa.operadoraId,
+        operadoraNome: operadora.nome,
+        medidaId: mesa.medidaId,
+      })
+      .from(mesa)
+      .leftJoin(operadora, eq(operadora.id, mesa.operadoraId))
+      .where(eq(mesa.ativa, true))
+      .orderBy(mesa.numero),
+    db
+      .select({ mesaId: registroProducao.mesaId, em: max(registroProducao.ocorridoEm) })
+      .from(registroProducao)
+      .where(
+        and(
+          eq(registroProducao.setorId, "mon"),
+          eq(registroProducao.dia, dia),
+          eq(registroProducao.tipo, "mon_placa"),
+          eq(registroProducao.natureza, "toque"),
+          isNotNull(registroProducao.mesaId),
+        ),
+      )
+      .groupBy(registroProducao.mesaId),
+    db
+      .select({ mesaId: botaoEsp32.mesaId, porta: botaoEsp32.porta })
+      .from(botaoEsp32)
+      .where(and(eq(botaoEsp32.ativo, true), isNotNull(botaoEsp32.mesaId))),
+  ]);
+  return mesas.map((m) => {
+    const botao = botoes.find((b) => b.mesaId === m.id);
+    return {
+      ...m,
+      ultimoEm: quando(ultimos.find((u) => u.mesaId === m.id)?.em ?? null),
+      temBotao: Boolean(botao),
+      botaoPorta: botao?.porta ?? null,
+    };
+  });
+}
+
 export async function lerDadosDoSetor(
   setorId: SetorId,
   dia: string,
@@ -310,88 +487,110 @@ export async function lerDadosDoSetor(
   db: Leitor,
 ): Promise<DadosDoSetor> {
   const ehMontagem = setorId === "mon";
-  const [nomes, jornadas, lotes, linhas, ultimos, mesas, montagem] = await Promise.all([
-    db.select({ nome: setor.nome }).from(setor).where(eq(setor.id, setorId)),
-    db
-      .select({
-        id: jornada.id,
-        abertaEm: jornada.abertaEm,
-        fechadaEm: jornada.fechadaEm,
-        fechamento: jornada.fechamento,
-        fechadaComZero: jornada.fechadaComZero,
-        semHorario: jornada.semHorario,
-      })
-      .from(jornada)
-      .where(and(eq(jornada.setorId, setorId), eq(jornada.dia, dia))),
-    ehMontagem
-      ? Promise.resolve([])
-      : db
-          .select({
-            id: lote.id,
-            dia: lote.dia,
-            medidaId: lote.medidaId,
-            sequencia: lote.sequencia,
-            abertoEm: lote.abertoEm,
-          })
-          .from(lote)
-          .where(and(eq(lote.setorId, setorId), isNull(lote.fechadoEm))),
-    db
-      .select({
-        tipo: vProducaoDia.tipo,
-        medidaId: vProducaoDia.medidaId,
-        quantidade: vProducaoDia.quantidade,
-        placas: vProducaoDia.placas,
-        ciclos: vProducaoDia.ciclos,
-        primeiroEm: vProducaoDia.primeiroEm,
-        ultimoEm: vProducaoDia.ultimoEm,
-      })
-      .from(vProducaoDia)
-      .where(and(eq(vProducaoDia.setorId, setorId), eq(vProducaoDia.dia, dia))),
-    db
-      .select({
-        id: registroProducao.id,
-        tipo: registroProducao.tipo,
-        natureza: registroProducao.natureza,
-        quantidade: registroProducao.quantidade,
-        placas: registroProducao.placas,
-        ciclos: registroProducao.ciclos,
-        medidaId: registroProducao.medidaId,
-        loteId: registroProducao.loteId,
-        mesaId: registroProducao.mesaId,
-        operadoraId: registroProducao.operadoraId,
-        origem: registroProducao.origem,
-        estornaId: registroProducao.estornaId,
-        ocorridoEm: registroProducao.ocorridoEm,
-      })
-      .from(registroProducao)
-      .where(and(eq(registroProducao.setorId, setorId), eq(registroProducao.dia, dia)))
-      .orderBy(desc(registroProducao.ocorridoEm), desc(registroProducao.recebidoEm))
-      .limit(ULTIMOS),
-    ehMontagem
-      ? db
-          .select({
-            id: mesa.id,
-            numero: mesa.numero,
-            operadoraId: mesa.operadoraId,
-            operadoraNome: operadora.nome,
-            medidaId: mesa.medidaId,
-          })
-          .from(mesa)
-          .leftJoin(operadora, eq(operadora.id, mesa.operadoraId))
-          .where(eq(mesa.ativa, true))
-          .orderBy(mesa.numero)
-      : Promise.resolve(null),
-    ehMontagem
-      ? db
-          .select({
-            mesaId: vMontagemDia.mesaId,
-            operadoraId: vMontagemDia.operadoraId,
-            placas: vMontagemDia.placas,
-          })
-          .from(vMontagemDia)
-          .where(eq(vMontagemDia.dia, dia))
-      : Promise.resolve([]),
-  ]);
+  const [nomes, jornadas, lotes, linhas, ultimos, mesas, operadoras, montagem, lotesHoje, atividade, estoque, anteriores] =
+    await Promise.all([
+      db.select({ nome: setor.nome }).from(setor).where(eq(setor.id, setorId)),
+      db
+        .select({
+          id: jornada.id,
+          abertaEm: jornada.abertaEm,
+          fechadaEm: jornada.fechadaEm,
+          fechamento: jornada.fechamento,
+          fechadaComZero: jornada.fechadaComZero,
+          semHorario: jornada.semHorario,
+        })
+        .from(jornada)
+        .where(and(eq(jornada.setorId, setorId), eq(jornada.dia, dia))),
+      ehMontagem
+        ? nada([])
+        : db
+            .select({
+              id: lote.id,
+              dia: lote.dia,
+              medidaId: lote.medidaId,
+              sequencia: lote.sequencia,
+              abertoEm: lote.abertoEm,
+            })
+            .from(lote)
+            .where(and(eq(lote.setorId, setorId), isNull(lote.fechadoEm))),
+      db
+        .select({
+          tipo: vProducaoDia.tipo,
+          medidaId: vProducaoDia.medidaId,
+          quantidade: vProducaoDia.quantidade,
+          placas: vProducaoDia.placas,
+          ciclos: vProducaoDia.ciclos,
+          primeiroEm: vProducaoDia.primeiroEm,
+          ultimoEm: vProducaoDia.ultimoEm,
+        })
+        .from(vProducaoDia)
+        .where(and(eq(vProducaoDia.setorId, setorId), eq(vProducaoDia.dia, dia))),
+      db
+        .select({
+          id: registroProducao.id,
+          tipo: registroProducao.tipo,
+          natureza: registroProducao.natureza,
+          quantidade: registroProducao.quantidade,
+          placas: registroProducao.placas,
+          ciclos: registroProducao.ciclos,
+          medidaId: registroProducao.medidaId,
+          loteId: registroProducao.loteId,
+          mesaId: registroProducao.mesaId,
+          operadoraId: registroProducao.operadoraId,
+          origem: registroProducao.origem,
+          estornaId: registroProducao.estornaId,
+          ocorridoEm: registroProducao.ocorridoEm,
+        })
+        .from(registroProducao)
+        .where(and(eq(registroProducao.setorId, setorId), eq(registroProducao.dia, dia)))
+        .orderBy(desc(registroProducao.ocorridoEm), desc(registroProducao.recebidoEm))
+        .limit(ULTIMOS),
+      ehMontagem ? lerMesas(dia, db) : nada(null),
+      ehMontagem
+        ? db
+            .select({ id: operadora.id, nome: operadora.nome })
+            .from(operadora)
+            .where(eq(operadora.ativa, true))
+            .orderBy(operadora.nome)
+        : nada(null),
+      ehMontagem
+        ? db
+            .select({
+              mesaId: vMontagemDia.mesaId,
+              operadoraId: vMontagemDia.operadoraId,
+              operadoraNome: operadora.nome,
+              medidaId: vMontagemDia.medidaId,
+              placas: vMontagemDia.placas,
+              ultimoEm: vMontagemDia.ultimoEm,
+            })
+            .from(vMontagemDia)
+            .leftJoin(operadora, eq(operadora.id, vMontagemDia.operadoraId))
+            .where(eq(vMontagemDia.dia, dia))
+        : nada([]),
+      ehMontagem
+        ? nada([{ n: 0 }])
+        : db
+            .select({ n: count() })
+            .from(lote)
+            .where(and(eq(lote.setorId, setorId), eq(lote.dia, dia))),
+      lerAtividade(dia, db, [setorId]),
+      setorId === "tes" ? lerEstoque(db) : nada(null),
+      ehMontagem
+        ? nada([])
+        : db
+            .select({
+              id: lote.id,
+              medidaId: lote.medidaId,
+              sequencia: lote.sequencia,
+              fechadoEm: lote.fechadoEm,
+              motivo: lote.motivoFechamento,
+            })
+            .from(lote)
+            .where(and(eq(lote.setorId, setorId), eq(lote.dia, dia), isNotNull(lote.fechadoEm)))
+            .orderBy(desc(lote.fechadoEm), desc(lote.sequencia))
+            .limit(1),
+    ]);
+  const anterior = anteriores[0] ?? null;
 
   // Totais do lote: só se há lote aberto (uma consulta a mais, pelo índice de lote_id).
   const aberto = lotes[0] ?? null;
@@ -421,6 +620,17 @@ export async function lerDadosDoSetor(
       abertoEm: new Date(aberto.abertoEm),
       totais: totaisDoLote,
     },
+    lotesHoje: Number(lotesHoje[0]?.n ?? 0),
+    loteAnterior:
+      anterior && anterior.fechadoEm && anterior.motivo
+        ? {
+            id: anterior.id,
+            medidaId: anterior.medidaId,
+            sequencia: anterior.sequencia,
+            fechadoEm: new Date(anterior.fechadoEm),
+            motivo: anterior.motivo,
+          }
+        : null,
     linhasDoDia: linhas.map((l) => ({
       ...l,
       quantidade: Number(l.quantidade),
@@ -431,7 +641,10 @@ export async function lerDadosDoSetor(
     })),
     ultimos: ultimos.map((r) => ({ ...r, ocorridoEm: new Date(r.ocorridoEm) })),
     mesas,
-    montagem: montagem.map((l) => ({ ...l, placas: Number(l.placas) })),
+    operadoras,
+    montagem: montagem.map((l) => ({ ...l, placas: Number(l.placas), ultimoEm: new Date(l.ultimoEm) })),
+    atividade: atividade[setorId],
+    estoque,
   };
 }
 
@@ -443,8 +656,8 @@ export type OpcoesEstado = {
 };
 
 /**
- * Para o polling do tablet: com `v` igual à versão atual devolve `{ mudou: false }` depois de
- * ler só `setor_estado`; senão, o estado inteiro.
+ * Para o polling do tablet: com `v` igual à versão atual (e o prazo dela, se houver, ainda por vir)
+ * devolve `{ mudou: false }` depois de ler só `setor_estado`; senão, o estado inteiro.
  */
 export async function estadoDoSetorSeMudou(
   setorId: SetorId,
@@ -452,10 +665,33 @@ export async function estadoDoSetorSeMudou(
   { agora = new Date(), db = dbLeitura(), config = configDoSetor }: OpcoesEstado = {},
 ): Promise<EstadoDoSetor | SemMudanca> {
   const dia = diaDe(agora);
-  const versao = await lerVersaoDoSetor(setorId, db);
-  if (v && v === versaoDoSetor(dia, versao)) return { mudou: false };
-  const dados = await lerDadosDoSetor(setorId, dia, versao, await config(setorId, dia), db);
-  return montarEstado(dados, agora);
+  // A meta (vigência nova pelo RH) e as OP abertas mudam sem subir a versão do setor: entram numa
+  // assinatura no fim da versão, lidas a cada consulta (duas consultas pequenas), e a meta sai daqui,
+  // não da configuração em cache (SCRUM-52 CA2, SCRUM-59 CA4).
+  const [versao, metas, ops] = await Promise.all([
+    lerVersaoDoSetor(setorId, db),
+    lerMetasDoDia(dia, db, [setorId]),
+    setorId === "tes" ? lerOpsAbertas(db) : Promise.resolve(null),
+  ]);
+  const meta = metas[setorId] ?? META_DO_DIA_PADRAO;
+  const assinatura = assinaturaDoEstado(meta, ops);
+  const [vBase, vAssinatura] = separarAssinatura(v);
+  if (vAssinatura === assinatura && versaoAindaVale(vBase, versaoDoSetor(dia, versao), agora)) return { mudou: false };
+  const cfg = { ...(await config(setorId, dia)), meta };
+  const estado = montarEstado(await lerDadosDoSetor(setorId, dia, versao, cfg, db), agora);
+  return { ...estado, versao: `${estado.versao}~${assinatura}` };
+}
+
+/** `m<meta>` e, no Teste, `o<OP abertas>`: o que muda a tela sem subir `setor_estado.versao`. */
+export function assinaturaDoEstado(meta: number, opsAbertas: number | null): string {
+  return opsAbertas === null ? `m${meta}` : `m${meta}o${opsAbertas}`;
+}
+
+/** `dia:n[:prazo]~assinatura` → [`dia:n[:prazo]`, assinatura]; sem `~`, assinatura nula. */
+export function separarAssinatura(v: string | null | undefined): [string | null, string | null] {
+  if (!v) return [null, null];
+  const i = v.lastIndexOf("~");
+  return i < 0 ? [v, null] : [v.slice(0, i), v.slice(i + 1)];
 }
 
 /** Estado do setor agora ("hoje" = dia civil em America/Sao_Paulo). */
@@ -465,3 +701,9 @@ export async function estadoDoSetor(
 ): Promise<EstadoDoSetor> {
   return (await estadoDoSetorSeMudou(setorId, null, opcoes)) as EstadoDoSetor;
 }
+
+/**
+ * O estado do setor lido uma vez por requisição: a casca (pílula da barra) e o miolo da tela pedem o mesmo.
+ * Só de Server Component (`cache` do React vale dentro de uma renderização).
+ */
+export const estadoDoSetorDaRequisicao = cache((setorId: SetorId) => estadoDoSetor(setorId));

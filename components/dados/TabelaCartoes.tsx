@@ -26,6 +26,8 @@ export type ColunaTabela<L> = {
   /** Alinhamento da célula no cartão e na tabela. Padrão "inicio". */
   alinharCartao?: "inicio" | "fim";
   alinharTabela?: "inicio" | "fim";
+  /** Classe a mais da célula (alinhamento por largura; use `!` para vencer o alinhamento padrão). */
+  classeCelula?: string;
 };
 
 export type ArranjoCartao = {
@@ -58,6 +60,8 @@ export type TabelaCartoesProps<L> = {
   aoTocarLinha?: (linha: L, evento: MouseEvent<HTMLElement>) => void;
   /** Chave da linha selecionada: fundo cartao-selecionado e aria-pressed (botão) ou aria-current (link). */
   linhaSelecionada?: string | null;
+  /** Classe a mais de uma linha (ex.: mesa pendente em âmbar; use `!` para vencer o fundo e a borda padrão). */
+  classeDaLinha?: (linha: L) => string | undefined;
   /** Texto quando não há linhas. */
   vazio?: ReactNode;
   className?: string;
@@ -129,6 +133,7 @@ export function TabelaCartoes<L>({
   hrefDaLinha,
   aoTocarLinha,
   linhaSelecionada,
+  classeDaLinha,
   vazio,
   className,
 }: TabelaCartoesProps<L>) {
@@ -204,6 +209,7 @@ export function TabelaCartoes<L>({
                     : clsx("border-borda bg-cartao", c.linhaNaoSelecionada),
                 tocavel && !selecionada && "hover:bg-cartao-hover",
                 tocavel && EFEITO_TOQUE,
+                classeDaLinha?.(linha),
               );
 
               const celulas = colunas.map((coluna) => (
@@ -216,6 +222,7 @@ export function TabelaCartoes<L>({
                       ? "items-end justify-self-end text-right"
                       : "items-start justify-self-start",
                     c[coluna.alinharTabela ?? "inicio"],
+                    coluna.classeCelula,
                   )}
                 >
                   <span

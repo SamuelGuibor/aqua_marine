@@ -45,9 +45,11 @@ import {
   TabelaDeMesas,
   TabelaDeTablets,
 } from "./Demonstracoes";
+import { SecaoGraficos } from "./Graficos";
+import { GaleriaSobreposicoes } from "./Sobreposicoes";
 import { Amostra, FOCO_SIMULADO, PRESSIONADO_SIMULADO, Secao } from "./Secao";
 
-// Galeria dos componentes de base (SCRUM-26), da TabelaCartoes (SCRUM-27) e da BarraProgresso (SCRUM-28).
+// Galeria dos componentes de base (SCRUM-26), da TabelaCartoes e das sobreposições (SCRUM-27) e dos gráficos (SCRUM-28).
 // Como tudo em /dev/*, só existe com GALERIA_TELAS=ligada (proxy.ts).
 
 export const metadata: Metadata = {
@@ -75,6 +77,8 @@ const SECOES = [
   ["campos", "Campos"],
   ["estados", "Estados"],
   ["tabela", "Tabela"],
+  ["sobreposicao", "Sobreposição"],
+  ["graficos", "Gráficos"],
   ["barra", "Barra"],
   ["icones", "Ícones"],
   ["formatar", "Formatar"],
@@ -463,6 +467,18 @@ async function Galeria({ searchParams }: { searchParams: Promise<Busca> }) {
           <TabelaDeMesas />
         </Amostra>
       </Secao>
+
+      <Secao
+        id="sobreposicao"
+        titulo="Sobreposicao, filtros e MenuMais"
+        descricao="Um <dialog> só: painel lateral (480, 1180, 400) ou caixa do tablet para cima, tela cheia no celular. Abre por ?painel= e o voltar fecha."
+      >
+        <Suspense fallback={null}>
+          <GaleriaSobreposicoes />
+        </Suspense>
+      </Secao>
+
+      <SecaoGraficos />
 
       <Secao id="barra" titulo="BarraProgresso" descricao="pct travado entre 0 e 100; alturas 6, 8, 10 e 16.">
         <div className="grid gap-4 tablet:grid-cols-2">
