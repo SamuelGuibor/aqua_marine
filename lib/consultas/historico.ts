@@ -12,6 +12,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { tagDoDia } from "../cache/tags";
 import { dbLeitura } from "../db/cliente";
 import {
+  correcaoRegistro,
   jornada,
   medida,
   mesa,
@@ -45,7 +46,7 @@ const iso = (v: Date | string | null | undefined): string | null =>
 
 /** Lê do banco tudo o que o histórico precisa de `de` a `ate` (inclusive). Sem cache: os testes chamam esta. */
 export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: string, db: Leitor): Promise<LinhasDoHistorico> {
-  const [producao, jornadas, pausas, origens, montagem, medidas, metas] = await Promise.all([
+  const [producao, jornadas, pausas, origens, montagem, medidas, metas, corrigidos] = await Promise.all([
     db
       .select({
         dia: vProducaoDia.dia,
@@ -113,6 +114,11 @@ export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: str
       .select({ setorId: metaSetor.setorId, placasDia: metaSetor.placasDia, vigenteDe: metaSetor.vigenteDe })
       .from(metaSetor)
       .where(and(eq(metaSetor.setorId, setorId), lte(metaSetor.vigenteDe, ate))),
+    db
+      .select({ dia: correcaoRegistro.dia })
+      .from(correcaoRegistro)
+      .where(and(eq(correcaoRegistro.setorId, setorId), gte(correcaoRegistro.dia, de), lte(correcaoRegistro.dia, ate)))
+      .groupBy(correcaoRegistro.dia),
   ]);
 
   return {
@@ -149,6 +155,7 @@ export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: str
       placas: Number(l.placas),
     })),
     metas: metas.map((m) => ({ ...m, vigenteDe: String(m.vigenteDe) })),
+    corrigidos: corrigidos.map((c) => String(c.dia)),
   };
 }
 
@@ -185,6 +192,7 @@ const juntar = (a: LinhasDoHistorico, b: LinhasDoHistorico): LinhasDoHistorico =
   jornadas: [...a.jornadas, ...b.jornadas],
   pausas: [...a.pausas, ...b.pausas],
   origens: [...a.origens, ...b.origens],
+  corrigidos: [...(a.corrigidos ?? []), ...(b.corrigidos ?? [])],
   montagem: [...a.montagem, ...b.montagem],
   metas: [...new Map([...a.metas, ...b.metas].map((m) => [m.vigenteDe, m])).values()],
 });

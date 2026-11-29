@@ -198,6 +198,26 @@ describe("corrigir um registro no banco", () => {
     expect(reg.inicio).toBe("2026-11-04T09:30:00.000Z");
   });
 
+  it("correção só do horário também põe o escudo da Administração (CA5)", async () => {
+    const dia = "2026-11-06";
+    const antes = await lerDesempenho("mes", HOJE_DESEMPENHO, semCache);
+    expect(antes.celulas[`tes:${dia}`].origem).toBe("tablet");
+    const linhas = await contar("registro_producao");
+    const p = await pedidoDoRegistro("tes", dia, (x) => {
+      x.termino = "18:10";
+    });
+    expect(await aplicarCorrecao(tx, p, ctx())).toMatchObject({ ok: true, tipo: "correcao" });
+    // Nenhuma linha nova: só a jornada e o cabeçalho da correção.
+    expect(await contar("registro_producao")).toBe(linhas);
+    const d = await lerDesempenho("mes", HOJE_DESEMPENHO, semCache);
+    expect(d.celulas[`tes:${dia}`].origem).toBe("rh");
+    expect(d.celulas[`tes:${dia}`].origens).toContain("Lançado pela Administração");
+    const reg = await lerRegistroDoDia("tes", dia, HOJE_DESEMPENHO, leitor);
+    expect(reg.origem).toBe("rh");
+    const h = await historicoDoSetor("tes", dia, dia, null, { agora: new Date(AGORA_DESEMPENHO), ...semCache });
+    expect(h.dias[0].origens).toContain("Lançado pelo RH");
+  });
+
   it("Marcar como revisado zera o Para revisar daquele dia (CA7)", async () => {
     await pg.exec(`insert into jornada (setor_id, dia, fechada_em, fechamento, fechada_com_zero, origem)
       values ('mon', '2026-11-07', '2026-11-07T21:00:00Z', 'automatico', true, 'tablet')`);

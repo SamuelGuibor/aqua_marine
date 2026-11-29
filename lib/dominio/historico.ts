@@ -171,6 +171,11 @@ export type DadosDoHistorico = {
   jornadas: readonly JornadaHistorico[];
   pausas: readonly PausaHistorico[];
   origens: readonly OrigemHistorico[];
+  /**
+   * Dias com correção ou lançamento da Administração (`correcao_registro`), mesmo sem linha nova em
+   * `registro_producao` (correção só de horário ou de operadoras): o dia ganha a origem `Lançado pelo RH`.
+   */
+  corrigidos?: readonly string[];
   /** Só Montagem; vazio nos outros setores. */
   montagem: readonly LinhaMontagemHistorico[];
   /** `meta_setor` do setor com `vigente_de` ≤ `ate`. */
@@ -427,6 +432,7 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
   const daMedida = <T extends { medidaId: number }>(linhas: readonly T[]) =>
     idsDaMedida ? linhas.filter((l) => idsDaMedida.has(l.medidaId)) : [...linhas];
 
+  const corrigidos = new Set(dados.corrigidos ?? []);
   const candidatos = new Set<string>();
   for (const l of dados.producao) if (l.quantidade !== 0) candidatos.add(l.dia);
   if (medida === null) for (const j of dados.jornadas) if (j.fechadaComZero) candidatos.add(j.dia);
@@ -474,6 +480,9 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
       : j
         ? etiquetasDeOrigem([{ origem: j.origem, tabletNome: j.tabletNome }])
         : [];
+    // Correção só de horário ou operadoras não grava linha: a origem da Administração vem do cabeçalho da correção
+    // (ou da jornada lançada pelo RH). SCRUM-73 CA5: escudo em toda correção.
+    if ((corrigidos.has(dia) || j?.origem === "rh") && !origens.includes(ETIQUETA_RH)) origens.push(ETIQUETA_RH);
 
     const produtivo = tempos?.ativoMin ?? null;
     const porHora = (q: number) => (semHorario || produtivo === null ? null : ritmo(q, produtivo));
