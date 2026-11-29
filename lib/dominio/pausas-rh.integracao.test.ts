@@ -3,14 +3,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Tx } from "../auth/banco";
-import { type Leitor, resumoAgora } from "../consultas/agora";
+import { type Leitor, lerAtividade, lerVersoes, resumoAgora } from "../consultas/agora";
 import { lerPausasDoRH } from "../consultas/pausas-rh";
+import { lerCatalogoDePausas, lerConfigDoSetor } from "../consultas/setor";
 import { aplicarMigrations, novoBancoDeTeste } from "../db/pglite-teste";
 import { gravarPausasDeTeste } from "../db/pausas-teste";
 import { type Escrita, semearBanco } from "../db/semear";
 import { AGORA_PAUSAS, DIA_PAUSAS, ID_CAFE_TES, ID_MOLDE_INJ, ID_SEM_MOTIVO_INJ, PAUSAS_DE_HOJE, PAUSAS_DE_ONTEM, PAUSAS_DO_MES } from "../exemplos/rh-pausas-dados";
 import { resumoPausas } from "./pausas-resumo";
-import { classificarPausaNoBanco } from "./pausas-rh";
+import { classificarPausaNoBanco, salvarMotivosERegrasNoBanco } from "./pausas-rh";
 
 const { pg, db } = novoBancoDeTeste();
 const leitor = db as unknown as Leitor;
@@ -133,5 +134,80 @@ describe("classificarPausaNoBanco (SCRUM-78)", () => {
       descricao: "Molde de 3 m vazando água na saída",
       descricao_rh: "era outra coisa",
     });
+  });
+});
+
+describe("salvarMotivosERegrasNoBanco (SCRUM-79)", () => {
+  const vazio = { minutos: {}, novos: [], desativar: [] };
+  const salvar = (d: Partial<Parameters<typeof salvarMotivosERegrasNoBanco>[1]>) =>
+    salvarMotivosERegrasNoBanco(tx, { ...vazio, ...d }, { usuarioId: rh }, AGORA);
+
+  it("minutos fora de 5..60 ou fora do passo de 5 são recusados e nada é gravado (CA2)", async () => {
+    for (const m of [0, 65, 12]) expect(await salvar({ minutos: { inj: m } })).toEqual({ ok: false, erro: "minutos_invalidos" });
+    expect(await salvar({ minutos: { inj: 10, mon: 15, tes: 15 } })).toEqual({ ok: true, tags: [], mudou: false });
+    expect(await um("select count(*)::int as n from registro_acao where acao = 'pausa.regra_alterada'")).toEqual({ n: 0 });
+  });
+
+  it("Injetora em 20: setor_config, registro_acao com o valor anterior, versão e o limite que o tablet lê (CA3, CA4)", async () => {
+    const versoes = await lerVersoes(leitor);
+    expect(await salvar({ minutos: { inj: 20, mon: 15 } })).toEqual({ ok: true, tags: ["config:pausas"], mudou: true });
+    expect(await um("select minutos_aviso_parada, atualizado_por from setor_config where setor_id = 'inj'")).toEqual({
+      minutos_aviso_parada: 20,
+      atualizado_por: rh,
+    });
+    const acao = await um<Record<string, unknown>>("select * from registro_acao where acao = 'pausa.regra_alterada'");
+    expect(acao).toMatchObject({ usuario_id: rh, entidade: "setor_config", entidade_id: "inj", antes: { minutosAvisoParada: 10 }, depois: { minutosAvisoParada: 20 } });
+    const depois = await lerVersoes(leitor);
+    expect(depois.inj).toBe((versoes.inj ?? 0) + 1);
+    expect(depois.mon).toBe(versoes.mon);
+    // O tablet: o limite da parada e a configuração do setor.
+    expect((await lerAtividade(DIA_PAUSAS, leitor)).inj?.minutosLimite).toBe(20);
+    expect((await lerConfigDoSetor("inj", DIA_PAUSAS, leitor)).minutosAvisoParada).toBe(20);
+    // A tela: "avisa depois de 20 min sem contar".
+    expect((await lerPausasDoRH(AGORA, leitor)).config.minutos.inj).toBe(20);
+  });
+
+  it("+ motivo Esteira em Manutenção da Montagem: no fim da lista, só na Montagem (CA5)", async () => {
+    expect(await salvar({ novos: [{ categoriaId: "manutencao", setorId: "mon", nome: " Esteira " }] })).toMatchObject({ ok: true });
+    expect(await um("select setor_id, ordem, ativo from pausa_motivo where nome = 'Esteira'")).toEqual({ setor_id: "mon", ordem: 5, ativo: true });
+    const mon = (await lerCatalogoDePausas("mon", leitor)).find((c) => c.id === "manutencao")!;
+    expect(mon.motivos.at(-1)?.nome).toBe("Esteira");
+    const inj = (await lerCatalogoDePausas("inj", leitor)).find((c) => c.id === "manutencao")!;
+    expect(inj.motivos.map((m) => m.nome)).not.toContain("Esteira");
+    expect(await um("select count(*)::int as n from registro_acao where acao = 'motivo.criado'")).toEqual({ n: 1 });
+  });
+
+  it("recusa nome repetido, setor em categoria de lista única, Outro e nome vazio", async () => {
+    expect(await salvar({ novos: [{ categoriaId: "manutencao", setorId: "mon", nome: "esteira" }] })).toEqual({ ok: false, erro: "nome_repetido" });
+    expect(await salvar({ novos: [{ categoriaId: "refeicao", setorId: "mon", nome: "Café" }] })).toEqual({ ok: false, erro: "setor_invalido" });
+    expect(await salvar({ novos: [{ categoriaId: "refeicao", setorId: null, nome: "café" }] })).toEqual({ ok: false, erro: "nome_repetido" });
+    expect(await salvar({ novos: [{ categoriaId: "outro", setorId: null, nome: "x" }] })).toEqual({ ok: false, erro: "categoria_invalida" });
+    expect(await salvar({ novos: [{ categoriaId: "manutencao", setorId: "inj", nome: "  " }] })).toEqual({ ok: false, erro: "nome_vazio" });
+  });
+
+  it("motivo comum novo vale para os três setores", async () => {
+    const antes = await lerVersoes(leitor);
+    expect(await salvar({ novos: [{ categoriaId: "refeicao", setorId: null, nome: "Lanche" }] })).toMatchObject({ ok: true });
+    const depois = await lerVersoes(leitor);
+    for (const s of ["inj", "mon", "tes"] as const) expect(depois[s]).toBe((antes[s] ?? 0) + 1);
+    expect((await lerCatalogoDePausas("tes", leitor)).find((c) => c.id === "refeicao")?.motivos.map((m) => m.nome)).toEqual(["Almoço", "Café", "Lanche"]);
+  });
+
+  it("desativar tira do tablet e do Classificar; a pausa antiga continua com o nome (CA6)", async () => {
+    const compressor = await motivoId("manutencao", "Compressor / ar", "tes");
+    expect(await salvar({ desativar: [compressor] })).toMatchObject({ ok: true });
+    expect(await um(`select ativo from pausa_motivo where id = '${compressor}'`)).toEqual({ ativo: false });
+    const tes = (await lerCatalogoDePausas("tes", leitor)).find((c) => c.id === "manutencao")!;
+    expect(tes.motivos.map((m) => m.nome)).not.toContain("Compressor / ar");
+    const d = await lerPausasDoRH(AGORA, leitor);
+    expect(d.pausas.find((p) => p.motivoTexto === "Compressor / ar" && p.dia === DIA_PAUSAS)).toBeTruthy();
+    expect(d.config.categorias.find((c) => c.id === "manutencao")!.motivos.map((m) => m.nome)).not.toContain("Compressor / ar");
+    expect(await um("select count(*)::int as n from registro_acao where acao = 'motivo.desativado'")).toEqual({ n: 1 });
+    // Desativado não pode ser escolhido no Classificar.
+    expect(
+      await classificarPausaNoBanco(tx, { pausaId: ID_MOLDE_INJ, categoriaId: "manutencao", motivoId: compressor, descricao: null }, { usuarioId: rh }, AGORA),
+    ).toEqual({ ok: false, erro: "motivo_invalido" });
+    // Desativado já não existe para desativar de novo.
+    expect(await salvar({ desativar: [compressor] })).toEqual({ ok: false, erro: "motivo_nao_encontrado" });
   });
 });

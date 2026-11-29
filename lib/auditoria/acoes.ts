@@ -14,6 +14,7 @@ export const ACOES = [
   "pausa.classificada",
   "pausa.regra_alterada",
   "motivo.criado",
+  "motivo.desativado",
   "mesa.operadora_alterada",
   "mesa.medida_alterada",
   "mesa.criada",
