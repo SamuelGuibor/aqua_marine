@@ -21,6 +21,7 @@ import {
   type ResultadoCorrecao,
   type ContextoCorrecao,
 } from "./correcoes-regras";
+import { realocarReservas, travarEstoque } from "./estoque-escrita";
 import { jornadaDoDia } from "./jornada";
 import type { TipoRegistro } from "./producao";
 import { marcarMudanca, travarSetor } from "./setor-estado";
@@ -93,11 +94,13 @@ export async function aplicarCorrecao(tx: Tx, p: PedidoCorrecao, ctx: ContextoCo
   if (existente && !linhas.length && !mudouHorario && !mudouOperadoras) return { ok: false, erro: "sem_mudanca" };
   if (!existente && !linhas.length) return { ok: false, erro: "sem_mudanca" };
 
-  // Estoque: tirar pacote não pode deixar o físico da medida negativo.
+  // Estoque: tirar pacote não pode deixar o físico da medida negativo. As medidas travam na ordem de sempre
+  // (setor 'tes', já travado acima, e as medidas por id), como as escritas do estoque e o sync do Teste.
   const pacotesPorMedida = new Map<number, number>();
   for (const l of linhas.filter((x) => x.tipo === "tes_pacote")) {
     pacotesPorMedida.set(l.medidaId, (pacotesPorMedida.get(l.medidaId) ?? 0) + l.quantidade);
   }
+  if (pacotesPorMedida.size) await travarEstoque(tx, [...pacotesPorMedida.keys()]);
   for (const [medidaId, delta] of pacotesPorMedida) {
     if (delta >= 0) continue;
     const [{ n }] = await tx
@@ -209,6 +212,11 @@ export async function aplicarCorrecao(tx: Tx, p: PedidoCorrecao, ctx: ContextoCo
     depois: { setor_id: p.setorId, dia: p.dia, motivo, ...depois },
     origem: ctx.origem,
   });
+  // Reserva automática (como `entradaDoPacote` no sync): o disponível novo vai para as OP da medida; a correção
+  // para menos libera da última OP, para o reservado nunca ficar acima do físico.
+  for (const medidaId of [...pacotesPorMedida.keys()].toSorted((a, b) => a - b)) {
+    await realocarReservas(tx, medidaId, { agora: ctx.agora, usuarioId: ctx.usuarioId });
+  }
   await marcarMudanca(tx, p.setorId, { agora: ctx.agora });
 
   const mexeuEmPacotes = pacotesPorMedida.size > 0;

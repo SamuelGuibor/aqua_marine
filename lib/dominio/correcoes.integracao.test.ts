@@ -9,6 +9,7 @@ import type { Tx } from "../auth/banco";
 import type { Leitor } from "../consultas/agora";
 import { AGORA_DESEMPENHO, DIAS_DESEMPENHO, HOJE_DESEMPENHO } from "../exemplos/desempenho-dados";
 import { aplicarCorrecao, diferencas, marcarRevisado, type PedidoCorrecao } from "./correcoes";
+import { criarOP, somasDaMedida } from "./estoque-escrita";
 import type { SetorId } from "./tablets";
 
 const { pg, db } = novoBancoDeTeste();
@@ -198,6 +199,26 @@ describe("corrigir um registro no banco", () => {
     // Tirar mais pacotes do que o estoque tem é recusado.
     const tirar = await pedidoDoRegistro("tes", "2026-11-03", (x) => (x.totais.tes![1].pacotes = 0));
     expect(await aplicarCorrecao(tx, tirar, ctx())).toEqual({ ok: false, erro: "sem_saldo" });
+  });
+
+  it("corrigir pacotes para menos refaz as reservas: o reservado nunca passa do físico (auditoria A1)", async () => {
+    const p = await pedidoDoRegistro("tes", "2026-11-04", (x) => (x.totais.tes![1].pacotes = 33)); // 3 m: 34 → 33
+    const m = p.totais.tes![1].medidaId;
+    const antes = await somasDaMedida(tx, m);
+    // Uma OP que reserva todo o físico da medida.
+    const op = await criarOP(tx, { id: novoId(), cliente: null, medidaId: m, pedidos: antes.pacotes, dataEntrega: null, observacao: null }, { usuarioId: admin }, new Date(AGORA_DESEMPENHO));
+    expect(op).toMatchObject({ ok: true });
+    expect((await somasDaMedida(tx, m)).reservado).toBe(antes.pacotes);
+
+    expect(await aplicarCorrecao(tx, p, ctx())).toMatchObject({ ok: true, mexeuEmPacotes: true });
+    const depois = await somasDaMedida(tx, m);
+    expect(depois.pacotes).toBe(antes.pacotes - 1);
+    expect(depois.reservado).toBe(depois.pacotes);
+
+    // Para mais: o pacote novo vai para a OP que ainda pede.
+    const mais = await pedidoDoRegistro("tes", "2026-11-04", (x) => (x.totais.tes![1].pacotes = 34)); // 33 → 34
+    expect(await aplicarCorrecao(tx, mais, ctx())).toMatchObject({ ok: true });
+    expect(await somasDaMedida(tx, m)).toMatchObject({ pacotes: antes.pacotes, reservado: antes.pacotes });
   });
 
   it("lançar um dia sem dados, sem horário (CA6)", async () => {
