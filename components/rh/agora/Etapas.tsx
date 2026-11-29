@@ -118,7 +118,8 @@ export function CartaoEtapa({
             className="size-[52px] [grid-area:vis] tablet:size-[72px] pc:size-[100px]"
           />
           <span className="flex min-w-0 flex-col items-end gap-0.5 [grid-area:num] tablet:items-start tablet:gap-1.5">
-            <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+            {/* Número grande demais para a coluna do tablet: "/ 270" desce de linha em vez de cortar. */}
+            <span className="flex flex-wrap items-baseline justify-end gap-x-1.5 whitespace-nowrap tablet:justify-start">
               <b className="font-cond text-28 font-extrabold leading-none tablet:text-44 pc:text-60">
                 {formatarNumero(etapa.valor)}
               </b>

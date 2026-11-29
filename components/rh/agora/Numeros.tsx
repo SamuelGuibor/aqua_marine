@@ -24,7 +24,7 @@ function CartaoNumero({ numero, aberta, aoAlternar }: { numero: NumeroDeHoje; ab
     <div className="flex min-w-0 flex-col gap-1.5 rounded-14 border border-borda bg-cartao px-3 pb-3.5 pt-3 tablet:px-4 tablet:pb-4 tablet:pt-3.5">
       <span className="flex min-h-9 items-start gap-1.5 text-14 font-semibold text-texto-2 tablet:min-h-10 tablet:items-center tablet:gap-2 tablet:text-15">
         <IconeRH nome={ICONE[numero.id]} className="mt-0.5 text-texto-apoio tablet:mt-0" />
-        <span className="min-w-0">{numero.rotulo}</span>
+        <span className="min-w-0">{numero.rotulo.replace(/ m$/, "\u00a0m")}</span>
         <button
           type="button"
           onClick={aoAlternar}
@@ -42,7 +42,7 @@ function CartaoNumero({ numero, aberta, aoAlternar }: { numero: NumeroDeHoje; ab
           <IconeRH nome="info" />
         </button>
       </span>
-      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
         <b className="font-cond text-32 font-extrabold leading-none tablet:text-38">{numero.valor}</b>
         {numero.unidade && <span className="text-16 font-semibold text-texto-apoio">{numero.unidade}</span>}
       </span>

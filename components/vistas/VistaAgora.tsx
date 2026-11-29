@@ -14,6 +14,8 @@ import {
 } from "@/components/rh/agora/contas";
 import { CartaoEtapa } from "@/components/rh/agora/Etapas";
 import { NumerosDeHoje } from "@/components/rh/agora/Numeros";
+import { paineisDoAgora, tempoDaInjetora } from "@/components/rh/agora/paineis";
+import { SecaoSetores, TelaCheiaSetor } from "@/components/rh/agora/Setores";
 import { useHoraDoServidor } from "@/components/rh/agora/useHoraDoServidor";
 import { abrirPainelRH } from "@/components/rh/NavegacaoRH";
 import type { AgoraRH } from "@/lib/consultas/agora-rh";
@@ -59,6 +61,11 @@ function Carregando() {
       <div className="grid grid-cols-2 gap-2.5 tablet:grid-cols-4 tablet:gap-3.5">
         {[0, 1, 2, 3].map((i) => (
           <Esqueleto key={i} forma="bloco" className="h-[124px]" rotulo="Carregando o número" />
+        ))}
+      </div>
+      <div className="hidden grid-cols-1 gap-3.5 tablet:grid pc:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Esqueleto key={i} forma="cartao" className="h-[360px]" rotulo="Carregando o setor" />
         ))}
       </div>
     </>
@@ -109,6 +116,7 @@ export function VistaAgora({
 
   const etapas = etapasDoAgora(dados, medida, agoraMs);
   const alternar = (s: SetorId) => aoMudarSetor?.(setor === s ? null : s);
+  const doPainel = { paineis: paineisDoAgora(dados, medida), etapas, tempo: tempoDaInjetora(dados, agoraMs) };
 
   return (
     <>
@@ -150,6 +158,8 @@ export function VistaAgora({
         </div>
       </section>
       <NumerosDeHoje numeros={numerosDeHoje(dados, medida)} dica={dica} aoMudarDica={setDica} />
+      <SecaoSetores dados={doPainel} setor={setor} aoMudarSetor={aoMudarSetor} />
+      <TelaCheiaSetor dados={doPainel} setor={setor} aoMudarSetor={aoMudarSetor} />
     </>
   );
 }
