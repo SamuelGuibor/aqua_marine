@@ -43,3 +43,7 @@ next-env.d.ts
 # harness de cards (docs/harness): worktrees locais e relatórios de fase
 /.worktrees/
 .card/
+
+# firmware do botão (SCRUM-90): Wi-Fi e token ficam só na máquina de quem grava
+/firmware/botao-esp32/include/config.h
+/firmware/botao-esp32/.pio/
