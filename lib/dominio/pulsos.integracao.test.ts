@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Banco, Tx } from "../auth/banco";
+import { mudarAtivoDoBotaoNoBanco } from "../auth/cadastro-botoes";
 import { gerarTokenDoBotao } from "../auth/token-botao";
 import { type EstadoDoSetor, estadoDoSetor, estadoDoSetorSeMudou, lerConfigDoSetor } from "../consultas/setor";
 import type { Leitor } from "../consultas/agora";
@@ -349,45 +350,54 @@ describe("recusas (CA6)", () => {
     expect(await enviar(gerarTokenDoBotao(botao.id, 2, SEGREDO), corpo)).toMatchObject({ status: 200 });
   });
 
-  it("botão desativado: 401, sem produção; os apertos ficam como botao_inativo e não contam depois de reativar", async () => {
+  it("botão desativado: 401 e nada gravado, nem pulso nem produção", async () => {
     const desligado = await novoBotao(null, "desligado");
     await pg.exec(`update botao_esp32 set mesa_id = null, ativo = false where id = '${desligado.id}'`);
-    const registros = await contar("registro_producao");
-    const lote = [{ boot_id: 91, seq: 1, atraso_ms: 0 }];
-    for (let i = 0; i < 2; i++) {
-      expect(await enviar(desligado.token, lote)).toMatchObject({ status: 401, corpo: { erro: "botao_desativado" } });
-    }
-    expect(await todos(`select resultado from pulso_esp32 where botao_id = '${desligado.id}'`)).toEqual([
-      { resultado: "botao_inativo" },
-    ]);
-    await pg.exec(`update botao_esp32 set ativo = true where id = '${desligado.id}'`);
-    expect(resultados(await enviar(desligado.token, lote))).toEqual(["duplicado"]);
+    const [pulsos, registros] = [await contar("pulso_esp32"), await contar("registro_producao")];
+    expect(await enviar(desligado.token, [{ boot_id: 91, seq: 1, atraso_ms: 0 }])).toMatchObject({
+      status: 401,
+      corpo: { erro: "botao_desativado" },
+    });
+    expect(await contar("pulso_esp32")).toBe(pulsos);
     expect(await contar("registro_producao")).toBe(registros);
   });
 });
 
 describe("apertos feitos com o botão desativado não contam depois de reativar (SCRUM-89 CA5)", () => {
-  it("o que foi apertado no intervalo é botao_inativo; antes de desativar e depois de reativar conta", async () => {
+  /** Desativa ou reativa pela escrita do Admin, com a hora do registro de ações marcada em `em`. */
+  async function mudar(botaoId: string, ativo: boolean, em: Date) {
+    await banco((tx) => mudarAtivoDoBotaoNoBanco(tx, botaoId, ativo, { usuarioId: admin }, em));
+    await pg.exec(`update registro_acao set ocorrido_em = '${em.toISOString()}'
+      where entidade_id = '${botaoId}' and acao = '${ativo ? "botao.reativado" : "botao.desativado"}'`);
+  }
+
+  it("o que foi apertado antes de desativar conta, mesmo enviado enquanto estava recusado", async () => {
     // A mesa 2 passa para este botão.
     await pg.exec(`update botao_esp32 set mesa_id = null where mesa_id = '${mesas[2]}'`);
     const botao = await novoBotao(2, "intervalo");
-    // Desativado de +200 s a +300 s, como a ação do Admin registra.
-    for (const [acao, em] of [
-      ["botao.desativado", depois(200_000)],
-      ["botao.reativado", depois(300_000)],
-    ] as const) {
-      await pg.exec(`insert into registro_acao (ator, acao, entidade, entidade_id, ocorrido_em)
-        values ('sistema', '${acao}', 'botao_esp32', '${botao.id}', '${em.toISOString()}')`);
-    }
+    // 40 apertos antes de desativar (de +100 s a +119,5 s), sem rede.
+    const antes = Array.from({ length: 40 }, (_, i) => 100_000 + i * 500);
+    const noIntervalo = [200_000, 290_000];
+    const lote = (momentos: number[], desde: number, envio: number) =>
+      momentos.map((m, i) => ({ boot_id: 10, seq: desde + i, atraso_ms: envio - m }));
     const registros = await contar("registro_producao");
-    // Chega tudo aos +310 s: um aperto de antes (+190 s), dois do intervalo (+200 s e +290 s) e um de depois.
-    const saida = await enviar(
+
+    await mudar(botao.id, false, depois(150_000));
+    for (const envio of [160_000, 220_000]) {
+      expect(await enviar(botao.token, lote(antes.slice(0, 25), 1, envio), depois(envio))).toMatchObject({ status: 401 });
+    }
+    await mudar(botao.id, true, depois(300_000));
+
+    // Reativado: chega tudo, em duas chamadas, e mais um aperto de depois.
+    const primeira = await enviar(botao.token, lote(antes.slice(0, 25), 1, 310_000), depois(310_000));
+    expect(resultados(primeira)).toEqual(Array(25).fill("contou"));
+    const segunda = await enviar(
       botao.token,
-      [190_000, 200_000, 290_000, 305_000].map((em, i) => ({ boot_id: 10, seq: i + 1, atraso_ms: 310_000 - em })),
-      depois(310_000),
+      lote([...antes.slice(25), ...noIntervalo, 305_000], 26, 311_000),
+      depois(311_000),
     );
-    expect(resultados(saida)).toEqual(["contou", "botao_inativo", "botao_inativo", "contou"]);
-    expect(await contar("registro_producao")).toBe(registros + 2);
+    expect(resultados(segunda)).toEqual([...Array(15).fill("contou"), "botao_inativo", "botao_inativo", "contou"]);
+    expect(await contar("registro_producao")).toBe(registros + 41);
     expect(await contar(`pulso_esp32 where botao_id = '${botao.id}' and resultado = 'botao_inativo'`)).toBe(2);
   });
 });

@@ -103,8 +103,10 @@ O botão que parou vira o próximo reserva depois de consertado: reative, deixe 
 vazado (botão perdido), use **Gerar novo token** antes de reutilizar.
 
 Os apertos já contados continuam na mesa e na operadora da época. Os apertos feitos enquanto um botão está
-desativado não contam, mesmo que cheguem depois de reativado. Gravar o ESP32 de novo reinicia a placa e **apaga os
-apertos que ela ainda não enviou**: antes de regravar, espere o LED ficar aceso direto.
+desativado não contam, mesmo que cheguem depois de reativado; os guardados de antes de desativar contam quando ele
+voltar (se não for desligado). Gravar o ESP32 de novo reinicia a placa e **apaga os apertos que ela ainda não
+enviou**: antes de regravar, espere o LED ficar aceso direto. Com o token recusado ele não fica: o que estiver
+guardado se perde na regravação.
 
 ## 7. Desfazer os testes
 

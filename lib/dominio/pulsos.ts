@@ -225,25 +225,6 @@ async function aplicarPulso(
   return { resultado: "contou", invalidar: aplicada.invalidar };
 }
 
-/** Os pulsos de um botão desativado ficam guardados e não contam, nem depois de reativar (o reenvio é repetido). */
-async function guardarDeInativo(tx: Tx, botao: BotaoAutenticado, pulsos: readonly Pulso[], agora: Date) {
-  if (pulsos.length === 0) return;
-  await tx
-    .insert(pulsoEsp32)
-    .values(
-      pulsos.map((p) => ({
-        botaoId: botao.id,
-        bootId: p.boot_id,
-        seq: p.seq,
-        ocorridoEm: horaDoAperto(p, agora),
-        recebidoEm: agora,
-        mesaId: botao.mesa?.id ?? null,
-        resultado: "botao_inativo" as const,
-      })),
-    )
-    .onConflictDoNothing();
-}
-
 const numeroOuNulo = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 export async function receberPulsos(banco: Banco, pedido: PedidoDoBotao): Promise<SaidaPulsos> {
@@ -252,14 +233,9 @@ export async function receberPulsos(banco: Banco, pedido: PedidoDoBotao): Promis
   if ("status" in auth) return auth;
   const { token, segredo, acesso } = auth;
 
+  // Recusado não grava nada: o aparelho guarda os apertos e o que vale é decidido quando o acesso voltar.
+  if (!acesso.ok) return recusa(401, acesso.erro);
   const lote = lotePulsos.safeParse(pedido.corpo);
-  if (!acesso.ok) {
-    if (acesso.botao && lote.success) {
-      const validos = lote.data.flatMap((bruto) => pulso.safeParse(bruto).data ?? []);
-      await banco((tx) => guardarDeInativo(tx, acesso.botao!, validos, agora));
-    }
-    return recusa(401, acesso.erro);
-  }
   if (!lote.success) return recusa(400, "dado_invalido");
 
   const resultados: RespostaPulsos["resultados"] = [];

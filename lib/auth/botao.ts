@@ -18,10 +18,7 @@ export type BotaoAutenticado = { id: string; nome: string; mesa: MesaDoBotao | n
 
 export type MotivoBotaoRecusado = "token_invalido" | "token_antigo" | "botao_desativado";
 
-export type AcessoDoBotao =
-  | { ok: true; botao: BotaoAutenticado }
-  /** `botao` só vem em `botao_desativado` (token certo): os pulsos ficam guardados como `botao_inativo`. */
-  | { ok: false; erro: MotivoBotaoRecusado; botao?: BotaoAutenticado };
+export type AcessoDoBotao = { ok: true; botao: BotaoAutenticado } | { ok: false; erro: MotivoBotaoRecusado };
 
 /** A mesa recebe contagem: ativa, com operadora e medida. */
 export function mesaPronta(
@@ -68,6 +65,6 @@ export async function exigirBotao(
             medidaId: linha.medidaId,
           },
   };
-  if (!linha.ativo) return { ok: false, erro: "botao_desativado", botao };
+  if (!linha.ativo) return { ok: false, erro: "botao_desativado" };
   return { ok: true, botao };
 }
