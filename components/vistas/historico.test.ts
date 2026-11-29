@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { histInjetora } from "@/lib/exemplos/historico";
 import { histMontagem } from "@/lib/exemplos/hist-montagem";
+import { histTeste } from "@/lib/exemplos/hist-teste";
 
-import { semanaDoDia } from "./historico";
+import { casaBusca, contadorDaBusca, semanaDoDia, termosDaBusca, textoSemAchado } from "./historico";
 import { detalheDaInjetora, linhaDaInjetora, resumoDaInjetora } from "./VistaHistInjetora";
 import { linhaDaMontagem, notaDaMontagem, resumoDaMontagem } from "./VistaHistMontagem";
+import { cartoesDoTeste, diasDoTeste, linhaDoTeste, resumoDoTeste } from "./VistaHistTeste";
 
 const valores = (cartoes: { rotulo: string; valor: string; nota: string }[]) =>
   Object.fromEntries(cartoes.map((c) => [c.rotulo, [c.valor, c.nota]]));
@@ -135,5 +137,77 @@ describe("Histórico da Montagem (SCRUM-64)", () => {
     const vazio = valores(resumoDaMontagem(histMontagem["medida-sem-dia"].historico!));
     expect(vazio["Média/dia"][0]).toBe("—");
     expect(vazio.Destaque).toEqual(["—", "sem dados por operadora"]);
+  });
+});
+
+describe("Histórico do Teste & Embalagem (SCRUM-65)", () => {
+  const h = histTeste.padrao.historico!;
+
+  it("7 dias · Todas e a linha de 09/11 (CA1)", () => {
+    const r = valores(resumoDoTeste(h, "7d"));
+    expect(r.Testadas).toEqual(["1.662", "embaladas + defeitos"]);
+    expect(r.Embaladas).toEqual(["1.440", "144 pacotes"]);
+    expect(r.Defeitos).toEqual(["222", "13,4% · pior 09/11"]);
+    expect(r.Área).toEqual(["2.200 m²", "todas as medidas"]);
+    expect(r["T. produtivo"]).toEqual(["40h22", "média 8h04/dia"]);
+    expect(r["T. parado"]).toEqual(["3h40", "pausas registradas"]);
+    const { meio, metricas } = linhaDoTeste(h.dias[0], "2026-11-09");
+    expect(meio.titulo).toBe("343 testadas · 27 pacotes");
+    expect(meio.horario.texto).toBe("07:14 → 16:45 · 7h37 produtivas");
+    expect(meio.meta.texto).toBe("meta de 270 embaladas batida");
+    expect(meio.chips.map((c) => c.texto)).toEqual([
+      "2 m · 6 pacotes",
+      "3 m · 15 pacotes",
+      "4 m · 6 pacotes",
+      "Tablet Teste",
+      "maior perda do período",
+    ]);
+    expect(metricas.map((m) => [m.rotulo, m.valor])).toEqual([
+      ["Embaladas", "270"],
+      ["Defeitos", "73"],
+      ["% perda", "21,3%"],
+      ["Ritmo", "45/h"],
+    ]);
+  });
+
+  it("09/11 aberto: medidas, Defeitos e Tempo (CA2)", () => {
+    expect(cartoesDoTeste(h.dias[0])).toEqual([
+      expect.objectContaining({ nome: "2 m · 1 m²", valor: "60" }),
+      { nome: "3 m · 1,5 m²", valor: "150", tom: "setor", linhas: [{ rotulo: "Pacotes", valor: "15" }, { rotulo: "Área embalada", valor: "225 m²" }] },
+      expect.objectContaining({ nome: "4 m · 2 m²", valor: "60" }),
+      { nome: "Defeitos", valor: "73", tom: "perda", linhas: [{ rotulo: "Caninho · 56%", valor: "41" }, { rotulo: "Cabeçote · 44%", valor: "32" }] },
+      { nome: "Tempo", valor: "7h37", tom: "acao", linhas: [{ rotulo: "Início → fim", valor: "07:14 → 16:45" }, { rotulo: "Parado", valor: "0h38" }] },
+    ]);
+  });
+
+  it("busca de dia: sex, 21, dd/mm, sem acento, hoje e o contador (CA4)", () => {
+    const dias = histTeste["30-dias"].historico!.dias.map((d) => ({ dia: d.dia, semana: d.semana, ehHoje: d.ehHoje }));
+    expect(dias).toHaveLength(20);
+    const achar = (q: string) => dias.filter((d) => casaBusca(termosDaBusca(q), d)).map((d) => d.dia);
+    expect(achar("sex")).toEqual(["2026-11-06", "2026-10-30", "2026-10-23", "2026-10-16"]);
+    expect(achar("21")).toEqual(["2026-10-21"]);
+    expect(achar("5")).toEqual(["2026-11-05"]);
+    expect(achar("21/1")).toEqual(["2026-10-21"]);
+    expect(achar("TERCA")).toEqual(achar("terça"));
+    expect(achar("sex 30")).toEqual(["2026-10-30"]);
+    expect(casaBusca(["hoje"], { dia: "2026-11-10", semana: "terça", ehHoje: true })).toBe(true);
+    expect(contadorDaBusca(4, 20, ["sex"])).toBe("4 de 20 dias");
+    expect(contadorDaBusca(1, 1, ["21"])).toBe("1 de 1 dia");
+    expect(contadorDaBusca(20, 20, [])).toBe("");
+    expect(textoSemAchado(" xx ")).toBe(
+      "Nenhum dia encontrado para “xx”. Tente o dia do mês (21) ou o dia da semana (sexta), ou limpe a busca.",
+    );
+    expect(diasDoTeste(histTeste["30-dias"].historico!)[0].busca).toEqual({ dia: "2026-11-09", semana: "segunda", ehHoje: true });
+  });
+
+  it("pior dia só com mais de um dia (CA5) e o dia de hoje (CA6)", () => {
+    const hoje = histTeste.hoje.historico!;
+    expect(valores(resumoDoTeste(hoje, "hoje")).Dias).toEqual(["1", "dia em curso"]);
+    expect(valores(resumoDoTeste(hoje, "hoje")).Defeitos).toEqual(["16", "16,7% de perda"]);
+    const { meio } = linhaDoTeste(hoje.dias[0], null);
+    expect(semanaDoDia(hoje.dias[0])).toBe("terça · hoje");
+    expect(meio.horario.texto).toBe("07:10 → em andamento · 2h11");
+    expect(meio.meta.texto).toBe("faltam 190 para a meta de 270 embaladas");
+    expect(meio.chips.map((c) => c.texto)).not.toContain("maior perda do período");
   });
 });

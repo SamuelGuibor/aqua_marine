@@ -250,6 +250,29 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
+  "hist-teste": {
+    estados: [
+      "padrao",
+      "30-dias",
+      "busca-sexta",
+      "busca-21",
+      "busca-sem-achado",
+      "hoje",
+      "mes-com-hoje",
+      "medida-3m",
+      "medida-sem-dia",
+      "exportado",
+      "carregando",
+      "erro",
+    ],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [
+      {
+        seletor: '[data-alvo="limpar-busca"]',
+        motivo: "Botão × da busca com 44×44 em todas as larguras, dentro do campo de 58 px (tabela por largura do SCRUM-65).",
+      },
+    ],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
