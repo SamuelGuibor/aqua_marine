@@ -245,6 +245,11 @@ export const TELAS = {
       },
     ],
   },
+  "hist-montagem": {
+    estados: ["padrao", "alerta", "lancado-rh", "medida-3m", "sem-revisar", "medida-sem-dia", "exportado", "carregando", "erro"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;

@@ -36,7 +36,9 @@ import { montagem } from "@/lib/exemplos/montagem";
 import { mesas } from "@/lib/exemplos/mesas";
 // [importa: historicos]
 import { VistaHistInjetora } from "@/components/vistas/VistaHistInjetora";
+import { VistaHistMontagem } from "@/components/vistas/VistaHistMontagem";
 import { histInjetora } from "@/lib/exemplos/historico";
+import { histMontagem } from "@/lib/exemplos/hist-montagem";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -99,4 +101,5 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   // [vista: historicos]
   // key: trocar de estado recomeça o dia aberto, a busca e a mensagem de arquivo gerado.
   "hist-injetora": (estado) => <VistaHistInjetora key={estado} {...histInjetora[estado as EstadoDe<"hist-injetora">]} />,
+  "hist-montagem": (estado) => <VistaHistMontagem key={estado} {...histMontagem[estado as EstadoDe<"hist-montagem">]} />,
 };
