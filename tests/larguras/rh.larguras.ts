@@ -274,3 +274,117 @@ test("Agora · com prefers-reduced-motion o ponto não pulsa (67 CA7)", async ({
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(ponto).toHaveCSS("animation-name", "pulso-ao-vivo");
 });
+
+// ---------------------------------------------------------------------------
+// RH · Agora (SCRUM-68): painéis dos setores e foco por largura
+// ---------------------------------------------------------------------------
+
+const painel = (page: Page, setor: string) => page.locator(`section [data-painel="${setor}"]`);
+
+test("Setores · painéis com os números do protótipo, mesas e avisos (68 CA1, CA2)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa || janela.largura < 1200, "os 3 painéis à vista só no PC");
+  await abrirTela(page, "rh-agora", "padrao");
+  const inj = painel(page, "inj");
+  await expect(inj.getByRole("img", { name: "Placas: 76 boas, 3 perdas, 0 vazios." })).toHaveCount(1);
+  await expect(inj).toContainText("lote 3 m · 1,5 m²");
+  await expect(inj).toContainText("Área114 m²");
+  const mon = painel(page, "mon");
+  expect(await mon.locator('ul[aria-label="Operadoras"] > li > span:first-child').allTextContents()).toEqual([
+    "Helena",
+    "Maiara",
+    "Maria",
+    "Daniel",
+  ]);
+  await expect(mon.locator('ul[aria-label="Operadoras"] > li').nth(3)).toContainText("sem mesa");
+  await expect(mon.locator('ul[aria-label="Mesas"] > li')).toHaveCount(6);
+  await expect(mon.locator('[data-mesa="Mesa 5"]')).toContainText("sem operadora");
+  await expect(mon.locator('[data-mesa="Mesa 5"]')).toHaveCSS("border-top-style", "dashed");
+  await expect(mon).toContainText("Área219,5 m²");
+  await expect(mon).toContainText("última 09:49:12");
+  const tes = painel(page, "tes");
+  await expect(tes).toContainText("139 testadas");
+  await expect(tes).toContainText("Reprovadas19");
+  await expect(tes).toContainText("Perda13,7%");
+  await expect(tes).toContainText("Pacotes12");
+  await expect(page.getByRole("button", { name: "Meta de Injetora: 270 por dia. Abrir metas" })).toBeVisible();
+});
+
+test("Setores · PC: tocar na etapa realça o painel, esmaece os outros e mostra Ver todos (68 CA3, CA8)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa || janela.largura < 1200, "só no arranjo de PC");
+  await abrirTela(page, "rh-agora", "padrao");
+  const [a, b, c] = await Promise.all(["inj", "mon", "tes"].map((s) => caixa(page, `section [data-painel="${s}"]`)));
+  expect(Math.abs(a.y - b.y) + Math.abs(b.y - c.y)).toBeLessThan(2);
+  const verTodos = page.getByRole("button", { name: "Ver todos" });
+  await expect(verTodos).toHaveCount(0);
+
+  await etapa(page, "mon").click();
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-pressed", "true");
+  await expect(painel(page, "mon")).toHaveCSS("border-top-color", "rgb(96, 165, 250)");
+  await expect(painel(page, "inj")).toHaveCSS("opacity", "0.45");
+  await expect(painel(page, "tes")).toHaveCSS("opacity", "0.45");
+  await expect(painel(page, "mon")).toHaveCSS("opacity", "1");
+  await verTodos.click();
+  await expect(painel(page, "inj")).toHaveCSS("opacity", "1");
+  await expect(etapa(page, "mon")).toHaveAttribute("aria-pressed", "false");
+
+  await etapa(page, "tes").click();
+  await etapa(page, "tes").click();
+  await expect(painel(page, "inj")).toHaveCSS("opacity", "1");
+});
+
+test("Setores · tablet: um painel por vez e o seletor sempre com um marcado (68 CA4)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa || janela.largura < 768 || janela.largura >= 1200, "só no arranjo de tablet");
+  await abrirTela(page, "rh-agora", "padrao");
+  const seletor = page.getByRole("group", { name: "Escolher setor" });
+  await expect(seletor.locator('[aria-pressed="true"]')).toHaveText("Injetora");
+  await expect(painel(page, "inj")).toBeVisible();
+  await expect(painel(page, "mon")).toBeHidden();
+  await expect(painel(page, "tes")).toBeHidden();
+  await seletor.getByRole("button", { name: "Montagem" }).click();
+  await expect(painel(page, "mon")).toBeVisible();
+  await expect(painel(page, "inj")).toBeHidden();
+  await seletor.getByRole("button", { name: "Montagem" }).click();
+  await expect(seletor.locator('[aria-pressed="true"]')).toHaveText("Montagem");
+  await etapa(page, "tes").click();
+  await expect(seletor.locator('[aria-pressed="true"]')).toHaveText("Teste & Embalagem");
+  await expect(painel(page, "tes")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver todos" })).toBeHidden();
+});
+
+test("Setores · celular: a etapa abre a tela cheia, cobre as abas e ‹ Agora fecha (68 CA5)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.largura >= 768, "só no celular");
+  await abrirTela(page, "rh-agora", "padrao");
+  await expect(page.getByRole("region", { name: "Setores" })).toBeHidden();
+  await etapa(page, "mon").click();
+  const tela = page.getByRole("dialog", { name: "Montagem" });
+  await expect(tela).toBeVisible();
+  await expect(tela.getByRole("group", { name: /^Montagem: 161 placas montadas/ })).toBeVisible();
+  await expect(tela.locator('[data-painel="mon"]')).toBeVisible();
+  // A barra de abas fica coberta.
+  const embaixo = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-abas-rh]") !== null, [
+    janela.largura / 2,
+    janela.altura - 20,
+  ]);
+  expect(embaixo).toBe(false);
+  await tela.getByRole("button", { name: "Agora" }).click();
+  await expect(tela).toBeHidden();
+
+  // Aberta direto (?setor=tes): a tela cheia já vem aberta.
+  await abrirTela(page, "rh-agora", "foco-tes");
+  await expect(page.getByRole("dialog", { name: "Teste & Embalagem" })).toBeVisible();
+});
+
+test("Setores · com 3 m a mesa de outra medida esmaece e as operadoras são só as de 3 m (68 CA6)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-agora", "foco-mon-3m");
+  const mon = page.locator(janela.largura < 768 ? 'dialog [data-painel="mon"]' : 'section [data-painel="mon"]');
+  await expect(mon.locator('[data-mesa="Mesa 1"]')).toHaveCSS("opacity", "0.4");
+  await expect(mon.locator('[data-mesa="Mesa 2"]')).toHaveCSS("opacity", "1");
+  await expect(mon.locator('ul[aria-label="Operadoras"] > li').first()).toContainText("Maiara");
+  await expect(mon.locator('ul[aria-label="Operadoras"] > li').nth(2)).toContainText("Helena21");
+});

@@ -258,4 +258,9 @@ export const rhAgora: Record<EstadoDe<"rh-agora">, GaleriaAgoraProps> = {
   carregando: base(null, { lidoEm: null }),
   erro: base(null, { lidoEm: null, falhou: true }),
   limite: base(agoraNoLimite()),
+  // SCRUM-68: setor em foco (PC realce, tablet um painel, celular tela cheia).
+  "foco-inj": base(agoraDeExemplo(), { setor: "inj" }),
+  "foco-mon": base(agoraDeExemplo(), { setor: "mon" }),
+  "foco-tes": base(agoraDeExemplo(), { setor: "tes" }),
+  "foco-mon-3m": base(agoraDeExemplo(), { setor: "mon", medida: 3 }),
 };
