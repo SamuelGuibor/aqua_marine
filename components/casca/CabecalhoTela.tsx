@@ -29,6 +29,10 @@ export type CabecalhoTelaProps = {
   logo?: boolean;
   /** Voltar com 52 px também no celular (Históricos). */
   voltar52?: boolean;
+  /** Tamanho do título por largura, no lugar do padrão 26/28 (Mesas: 22/26/30). */
+  classeTitulo?: string;
+  /** Lado do logo em px (padrão 44; Mesas 52). */
+  tamanhoLogo?: number;
   className?: string;
 };
 
@@ -41,6 +45,8 @@ export function CabecalhoTela({
   acoes,
   logo = true,
   voltar52 = false,
+  classeTitulo = "text-26 tablet:text-28",
+  tamanhoLogo = 44,
   className,
 }: CabecalhoTelaProps) {
   return (
@@ -68,7 +74,7 @@ export function CabecalhoTela({
             </span>
           )
         )}
-        <h1 className="font-cond text-26 font-extrabold leading-none text-texto tablet:text-28">{titulo}</h1>
+        <h1 className={clsx("font-cond font-extrabold leading-none text-texto", classeTitulo)}>{titulo}</h1>
         {subtitulo && <p className="text-15 leading-tight text-texto-apoio">{subtitulo}</p>}
       </div>
       {acoes && (
@@ -76,7 +82,7 @@ export function CabecalhoTela({
           {acoes}
         </div>
       )}
-      {logo && <Logo forma="simbolo" tamanho={44} className="hidden posto:block" />}
+      {logo && <Logo forma="simbolo" tamanho={tamanhoLogo} className="hidden posto:block" />}
     </header>
   );
 }
