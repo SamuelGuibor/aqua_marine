@@ -5,6 +5,7 @@ import type { EstadoDe } from "@/lib/telas/registro";
 import type { PausaDeExemplo } from "./rh-pausas-dados";
 import {
   categoriasDeExemplo,
+  configDeExemplo,
   dadosPausasDeExemplo,
   horaDoDia,
   DIA_PAUSAS,
@@ -16,6 +17,11 @@ import {
 } from "./rh-pausas-dados";
 
 export const RELOGIO_PAUSAS = "09:49";
+
+/** Id do motivo "Ferramenta" da Montagem no catálogo de exemplo. */
+const FERRAMENTA_MON = categoriasDeExemplo()
+  .find((c) => c.id === "manutencao")!
+  .motivos.find((m) => m.nome === "Ferramenta" && m.setorId === "mon")!.id;
 
 /** Id do motivo "Molde" da Injetora no catálogo de exemplo. */
 const MOLDE_INJ = categoriasDeExemplo()
@@ -82,4 +88,20 @@ export const rhPausas: Record<EstadoDe<"rh-pausas">, GaleriaPausasProps> = {
   "classificar-manutencao": base({ classificar: ID_SEM_MOTIVO_INJ, escolhaInicial: { categoriaId: "manutencao", motivoId: null } }),
   "classificar-pronto": base({ classificar: ID_SEM_MOTIVO_INJ, escolhaInicial: { categoriaId: "manutencao", motivoId: MOLDE_INJ } }),
   reclassificar: base({ classificar: ID_MOLDE_INJ }),
+  // SCRUM-79: painel Motivos e regras, por setor, com rascunho e com o campo "+ motivo" aberto.
+  motivos: base({ motivos: {} }),
+  "motivos-montagem": base({ motivos: { setorInicial: "mon" } }),
+  "motivos-teste": base({ motivos: { setorInicial: "tes" } }),
+  "motivos-rascunho": base({
+    motivos: {
+      setorInicial: "mon",
+      rascunhoInicial: {
+        minutos: { inj: 20, mon: 15, tes: 15 },
+        novos: [{ chave: "esteira", categoriaId: "manutencao", setorId: "mon", nome: "Esteira" }],
+        desativar: [FERRAMENTA_MON],
+      },
+      campoInicial: "falta_material",
+    },
+  }),
+  "regras-salvas": base({ aviso: "Regras salvas", dados: dadosPausasDeExemplo(undefined, { config: configDeExemplo({ inj: 20 }) }) }),
 };

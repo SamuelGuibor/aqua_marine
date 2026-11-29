@@ -1,17 +1,18 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { VistaPausas } from "@/components/vistas/VistaPausas";
 import { useAoVivo } from "@/hooks/useAoVivo";
 import { gravarParametros, useSobreposicaoNaUrl } from "@/hooks/useParametroUrl";
 import type { ResumoAgora } from "@/lib/consultas/agora";
-import { classificarPausa } from "@/lib/acoes/pausas";
+import { classificarPausa, salvarMotivosERegras } from "@/lib/acoes/pausas";
 import type { DadosPausasRH } from "@/lib/consultas/pausas-rh";
 
 import { type FiltrosPausas, lerMotivo, lerPeriodo, lerSetor } from "./contas";
 import { PainelClassificar } from "./PainelClassificar";
+import { PainelMotivos } from "./PainelMotivos";
 
 // RH · Pausas ao vivo (SCRUM-77): os filtros na URL (`?periodo=&setor=&motivo=`, trocados no lugar, sem ir ao
 // servidor: a leitura já traz o mês, ontem e hoje), "Setores agora" de /api/agora a cada 5 s e, quando a versão
@@ -53,6 +54,14 @@ export function PausasAoVivo({ inicial }: { inicial: DadosPausasRH | null }) {
   const aoClassificar = useCallback((id: string) => abrirClassificar(id), [abrirClassificar]);
   const aoAbrirMotivos = useCallback(() => abrirMotivos(), [abrirMotivos]);
 
+  // "Regras salvas": some sozinho depois de 5 s.
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(null), 5_000);
+    return () => clearTimeout(t);
+  }, [aviso]);
+
   return (
     <VistaPausas
       dados={inicial}
@@ -62,6 +71,7 @@ export function PausasAoVivo({ inicial }: { inicial: DadosPausasRH | null }) {
       aoMudarFiltros={aoMudarFiltros}
       aoClassificar={aoClassificar}
       aoAbrirMotivos={aoAbrirMotivos}
+      aviso={aviso}
     >
       {inicial && (
         <PainelClassificar
@@ -69,6 +79,15 @@ export function PausasAoVivo({ inicial }: { inicial: DadosPausasRH | null }) {
           pausaId={classificar.aberta ? classificar.valor : null}
           aoFechar={classificar.fechar}
           aoSalvar={classificarPausa}
+        />
+      )}
+      {inicial && (
+        <PainelMotivos
+          dados={inicial}
+          aberto={motivos.aberta}
+          aoFechar={motivos.fechar}
+          aoSalvar={salvarMotivosERegras}
+          aoSalvo={setAviso}
         />
       )}
     </VistaPausas>

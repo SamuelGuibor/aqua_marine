@@ -221,3 +221,117 @@ test("Classificar · forma por largura: 480 no PC e 1280×800, 440 no tablet em 
   // Rodapé fixo: Salvar motivo à vista sem rolar o corpo.
   await expect(page.locator("[data-salvar-motivo]")).toBeInViewport();
 });
+
+// ---------------------------------------------------------------------------
+// SCRUM-79 · Motivos e regras
+// ---------------------------------------------------------------------------
+
+const regra = (page: Page, setor: string) => page.locator(`[data-regra="${setor}"]`);
+
+async function abrirMotivos(page: Page, largura: number) {
+  if (largura >= 768) await page.locator("[data-abrir-motivos]").click();
+  else {
+    await page.getByRole("button", { name: "Metas e Exportar" }).click();
+    await page.getByRole("menuitem", { name: "Motivos e regras" }).click();
+  }
+  await expect(painel(page, "Motivos e regras")).toBeVisible();
+}
+
+test("Motivos · abre com os minutos e as listas do seed da Injetora (79 CA1)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "padrao");
+  await abrirMotivos(page, janela.largura);
+  await expect(regra(page, "inj").locator("[data-minutos]")).toHaveText("10 min");
+  await expect(regra(page, "mon").locator("[data-minutos]")).toHaveText("15 min");
+  await expect(regra(page, "tes").locator("[data-minutos]")).toHaveText("15 min");
+  const p = painel(page, "Motivos e regras");
+  await expect(p.getByRole("group", { name: "Motivos de Manutenção" }).getByRole("button", { name: /^Desativar/ })).toHaveText([
+    "Molde",
+    "Resistência / aquecimento",
+    "Sistema hidráulico",
+    "Bico / canhão",
+    "Refrigeração",
+    "Painel elétrico",
+  ]);
+  const refeicao = p.locator('[data-categoria="refeicao"]');
+  await expect(refeicao).toContainText("planejada");
+  await expect(refeicao.getByRole("button", { name: /^Desativar/ })).toHaveText(["Almoço", "Café"]);
+  await expect(p.locator('[data-categoria="outro"]')).toContainText("sem lista · o operador escreve na descrição");
+});
+
+test("Motivos · o − não desce de 5 e o + não passa de 60, de 5 em 5 (79 CA2)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "motivos");
+  const menos = regra(page, "inj").getByRole("button", { name: /^Menos/ });
+  const mais = regra(page, "inj").getByRole("button", { name: /^Mais/ });
+  const valor = regra(page, "inj").locator("[data-minutos]");
+  await menos.click();
+  await expect(valor).toHaveText("5 min");
+  await expect(menos).toBeDisabled();
+  for (let i = 0; i < 11; i++) await mais.click();
+  await expect(valor).toHaveText("60 min");
+  await expect(mais).toBeDisabled();
+});
+
+test("Motivos · + motivo na Montagem fica só na Montagem; desativar marca a pílula (79 CA5, CA6)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "motivos-montagem");
+  const p = painel(page, "Motivos e regras");
+  await p.locator('[data-mais-motivo="manutencao"]').click();
+  await p.getByPlaceholder("Nome do motivo").fill("Esteira");
+  await p.getByRole("button", { name: "Acrescentar" }).click();
+  const manut = p.getByRole("group", { name: "Motivos de Manutenção" });
+  await expect(manut.getByRole("button", { name: /^Esteira \(novo\)/ })).toBeVisible();
+  // Nome repetido não entra.
+  await p.locator('[data-mais-motivo="manutencao"]').click();
+  await p.getByPlaceholder("Nome do motivo").fill("esteira");
+  await p.getByPlaceholder("Nome do motivo").press("Enter");
+  await expect(p.getByRole("alert")).toHaveText("Já existe um motivo com esse nome.");
+  await p.getByRole("group", { name: "Setor dos motivos" }).getByRole("button", { name: "Injetora" }).click();
+  await expect(manut.getByRole("button", { name: /^Esteira/ })).toHaveCount(0);
+  await manut.getByRole("button", { name: "Desativar Molde" }).click();
+  await expect(manut.getByRole("button", { name: /^Molde: será desativado/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Motivos · fechar sem salvar descarta; reabrir mostra o que está gravado (79 CA7)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "padrao");
+  await abrirMotivos(page, janela.largura);
+  await regra(page, "inj").getByRole("button", { name: /^Mais/ }).click();
+  await expect(regra(page, "inj").locator("[data-minutos]")).toHaveText("15 min");
+  const p = painel(page, "Motivos e regras");
+  if (janela.largura < 768) await p.getByRole("button", { name: "Voltar" }).click();
+  else await p.getByRole("button", { name: "Fechar" }).click();
+  await expect(p).toBeHidden();
+  await abrirMotivos(page, janela.largura);
+  await expect(regra(page, "inj").locator("[data-minutos]")).toHaveText("10 min");
+});
+
+test("Motivos · Salvar fecha com 'Regras salvas'; o card usa o valor salvo (79 CA3)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "motivos");
+  await page.locator("[data-salvar-regras]").click();
+  await expect(painel(page, "Motivos e regras")).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("Regras salvas");
+  await abrirTela(page, "rh-pausas", "regras-salvas");
+  await expect(page.locator('[data-setor-agora="inj"] [data-linha2]')).toHaveText("avisa depois de 20 min sem contar");
+});
+
+test("Motivos · forma por largura: 480 do tablet para cima, tela cheia no celular; só o corpo rola (79 CA8)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "motivos-rascunho");
+  const c = await caixa(page, "dialog[open]");
+  expect(Math.round(c.width)).toBe(janela.largura >= 768 ? 480 : janela.largura);
+  expect(Math.round(c.height)).toBe(janela.altura);
+  await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+  const corpo = page.locator("dialog[open] > div > div").first();
+  expect(await corpo.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await corpo.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
+  await expect(page.locator("[data-salvar-regras]")).toBeInViewport();
+  const aviso = page.getByText("Só o RH altera · vai para os tablets");
+  if (janela.largura >= 768) await expect(aviso).toBeVisible();
+  else await expect(aviso).toBeHidden();
+});
