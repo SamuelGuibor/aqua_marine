@@ -23,6 +23,10 @@ export type VistaTesteProps = {
   dataFixa?: string;
   horaFixa?: string;
   confirmacaoInicial?: number | null;
+  /** Abre com a confirmação "Fechar o dia com zero?" (total zero). */
+  confirmandoZeroInicial?: boolean;
+  /** Placas por pacote do aparelho, fixas na galeria (sem localStorage). */
+  placasPorPacoteInicial?: number;
 };
 
 const semAcao = () => {};
@@ -36,6 +40,8 @@ export function VistaTeste({
   dataFixa,
   horaFixa,
   confirmacaoInicial,
+  confirmandoZeroInicial,
+  placasPorPacoteInicial,
 }: VistaTesteProps) {
   return (
     <div className="casca-cabe casca-operador bg-fundo text-texto" style={estiloDoSetor("tes")}>
@@ -56,6 +62,8 @@ export function VistaTeste({
           aviso={aviso}
           agoraFixo={agoraFixo}
           confirmacaoInicial={confirmacaoInicial}
+          confirmandoZeroInicial={confirmandoZeroInicial}
+          placasPorPacoteInicial={placasPorPacoteInicial}
         />
       </MioloOperador>
     </div>

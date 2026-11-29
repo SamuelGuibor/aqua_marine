@@ -37,6 +37,8 @@ export type PainelInjetoraProps = {
   agoraFixo?: string;
   /** Galeria: abre com a confirmação de fechamento para esta medida. */
   confirmacaoInicial?: number | null;
+  /** Galeria: abre com a confirmação "Fechar o dia com zero?" (total zero). */
+  confirmandoZeroInicial?: boolean;
 };
 
 const PERDAS = [
@@ -53,6 +55,7 @@ export function PainelInjetora({
   aviso,
   agoraFixo,
   confirmacaoInicial = null,
+  confirmandoZeroInicial,
 }: PainelInjetoraProps) {
   const agora = useAgora(estado.atualizadoEm, agoraFixo);
   const [confirmacao, setConfirmacao] = useState<number | null>(confirmacaoInicial);
@@ -171,6 +174,7 @@ export function PainelInjetora({
               disabled={somenteLeitura}
               aoFechar={(confirmouZero) => enviar({ tipo: "jornada.fechar", dados: { dia: estado.dia, confirmouZero } })}
               className={CLASSE_FECHAR_DIA}
+              confirmandoZeroInicial={confirmandoZeroInicial}
             />
           }
         >

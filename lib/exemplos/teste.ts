@@ -138,6 +138,27 @@ export const teste: Record<EstadoDe<"teste">, VistaTesteDeExemploProps> = {
     horaFixa: "07:05",
     agoraFixo: hora("07:05"),
   },
+  // Segurou "Fechar dia…" sem nenhum registro no dia: pede "Fechar o dia com zero?".
+  "fechar-zero": {
+    estado: estadoDeExemplo({
+      setorId: "tes",
+      agora: hora("17:05"),
+      situacao: "sem_producao",
+      primeiroEm: null,
+      lote: null,
+      estoque: ESTOQUE(384),
+    }),
+    confirmandoZeroInicial: true,
+    dataFixa: "Terça, 03/11",
+    horaFixa: "17:05",
+    agoraFixo: hora("17:05"),
+  },
+  // Placas por pacote deste aparelho fora do padrão (10): nota âmbar "fora do padrão (10)".
+  "placas-8": { estado: padrao, placasPorPacoteInicial: 8, ...FIXOS },
+  // No mínimo (1): −1 desabilitado.
+  "placas-1": { estado: padrao, placasPorPacoteInicial: 1, ...FIXOS },
+  // No máximo (30): +1 desabilitado.
+  "placas-30": { estado: padrao, placasPorPacoteInicial: 30, ...FIXOS },
   "dia-fechado": {
     estado: estadoDeExemplo({
       setorId: "tes",

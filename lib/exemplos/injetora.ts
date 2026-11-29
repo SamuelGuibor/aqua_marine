@@ -96,6 +96,14 @@ export const injetora: Record<EstadoDe<"injetora">, VistaInjetoraDeExemploProps>
     horaFixa: "07:05",
     agoraFixo: hora("07:05"),
   },
+  // Segurou "Fechar dia…" sem nenhum registro no dia: pede "Fechar o dia com zero?".
+  "fechar-zero": {
+    estado: estadoDeExemplo({ setorId: "inj", agora: hora("17:05"), situacao: "sem_producao", primeiroEm: null, lote: null }),
+    confirmandoZeroInicial: true,
+    dataFixa: "Terça, 03/11",
+    horaFixa: "17:05",
+    agoraFixo: hora("17:05"),
+  },
   // Segurou "Fechar dia…" às 17:02: o lote fecha com o dia (fim_do_dia) e o botão vira "Dia fechado às 17:02".
   "dia-fechado": {
     estado: estadoDeExemplo({

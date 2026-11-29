@@ -43,6 +43,10 @@ export type PainelTesteProps = {
   aviso?: string | null;
   agoraFixo?: string;
   confirmacaoInicial?: number | null;
+  /** Galeria: abre com a confirmação "Fechar o dia com zero?" (total zero). */
+  confirmandoZeroInicial?: boolean;
+  /** Galeria: placas por pacote deste aparelho, sem ler nem gravar o localStorage. */
+  placasPorPacoteInicial?: number;
 };
 
 const ROTA_PEDIDOS = "/rh/pedidos";
@@ -54,6 +58,8 @@ export function PainelTeste({
   aviso,
   agoraFixo,
   confirmacaoInicial = null,
+  confirmandoZeroInicial,
+  placasPorPacoteInicial,
 }: PainelTesteProps) {
   const agora = useAgora(estado.atualizadoEm, agoraFixo);
   const [confirmacao, setConfirmacao] = useState<number | null>(confirmacaoInicial);
@@ -65,7 +71,7 @@ export function PainelTeste({
   const padrao = cfg.padrao ?? PADRAO_PLACAS_POR_PACOTE;
   const min = cfg.min ?? MIN_PLACAS_POR_PACOTE;
   const max = cfg.max ?? MAX_PLACAS_POR_PACOTE;
-  const [ppp, definirPpp] = usePlacasPorPacote(padrao, min, max);
+  const [ppp, definirPpp] = usePlacasPorPacote(padrao, min, max, placasPorPacoteInicial);
 
   const t = telaTeste(estado, agora, semLote);
   const m = t.medida;
@@ -184,6 +190,7 @@ export function PainelTeste({
               disabled={somenteLeitura}
               aoFechar={(confirmouZero) => enviar({ tipo: "jornada.fechar", dados: { dia: estado.dia, confirmouZero } })}
               className={CLASSE_FECHAR_DIA}
+              confirmandoZeroInicial={confirmandoZeroInicial}
             />
           }
         >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 
 // "PLACAS POR PACOTE" do Teste & Embalagem (SCRUM-57): preferência do aparelho, sem evento no servidor.
 // Vale para os próximos pacotes; não volta ao padrão ao fechar o pacote nem ao trocar de tamanho, e continua
@@ -53,10 +53,27 @@ export function placasValidas(guardado: number | null, padrao: number, min: numb
   return guardado !== null && guardado >= min && guardado <= max ? guardado : padrao;
 }
 
-/** [valor, definir]; no servidor e na hidratação vale o padrão. */
-export function usePlacasPorPacote(padrao: number, min: number, max: number): [number, (n: number) => void] {
+/**
+ * [valor, definir]; no servidor e na hidratação vale o padrão. Com `inicial` (galeria) o valor fica só neste
+ * componente: começa em `inicial` e não lê nem grava o localStorage.
+ */
+export function usePlacasPorPacote(
+  padrao: number,
+  min: number,
+  max: number,
+  inicial?: number,
+): [number, (n: number) => void] {
   const guardado = useSyncExternalStore(assinar, lerPlacasPorPacote, semValor);
-  const valor = placasValidas(guardado, padrao, min, max);
-  const definir = useCallback((n: number) => gravar(Math.min(max, Math.max(min, Math.round(n)))), [min, max]);
+  const [local, setLocal] = useState<number | null>(inicial ?? null);
+  const fixo = inicial !== undefined;
+  const valor = placasValidas(fixo ? local : guardado, padrao, min, max);
+  const definir = useCallback(
+    (n: number) => {
+      const limitado = Math.min(max, Math.max(min, Math.round(n)));
+      if (fixo) setLocal(limitado);
+      else gravar(limitado);
+    },
+    [min, max, fixo],
+  );
   return [valor, definir];
 }

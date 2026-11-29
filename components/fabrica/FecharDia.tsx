@@ -13,6 +13,9 @@ import { formatarHora } from "@/lib/formatar";
 
 export const SEGURAR_MS = 2_000;
 
+/** "Cancelar" e "Fechar com zero": 48 px no celular (alvo de toque mínimo), 44 do tablet para cima. */
+const ALTURA_CONFIRMAR = "!min-h-[48px] tablet:!min-h-[44px]";
+
 export type FecharDiaProps = {
   /** ISO da hora do fechamento de hoje; com ela, o botão vira o texto "Dia fechado às hh:mm". */
   fechadoEm: string | null;
@@ -23,11 +26,21 @@ export type FecharDiaProps = {
   /** Tom do tracejado: neutro (Injetora e Teste) ou o da Montagem. */
   tom?: "neutro" | "mon";
   className?: string;
+  /** Galeria: abre já com a confirmação "Fechar o dia com zero?" (só vale com total zero). */
+  confirmandoZeroInicial?: boolean;
 };
 
-export function FecharDia({ fechadoEm, total, aoFechar, disabled, tom = "neutro", className }: FecharDiaProps) {
+export function FecharDia({
+  fechadoEm,
+  total,
+  aoFechar,
+  disabled,
+  tom = "neutro",
+  className,
+  confirmandoZeroInicial = false,
+}: FecharDiaProps) {
   const [progresso, setProgresso] = useState(0);
-  const [confirmarZero, setConfirmarZero] = useState(false);
+  const [confirmarZero, setConfirmarZero] = useState(confirmandoZeroInicial && total === 0);
   const inicio = useRef<number | null>(null);
   const quadro = useRef<number | undefined>(undefined);
 
@@ -74,22 +87,32 @@ export function FecharDia({ fechadoEm, total, aoFechar, disabled, tom = "neutro"
   }
 
   if (confirmarZero) {
+    // A confirmação não fica presa na largura do botão (124 px abaixo do posto, em CLASSE_FECHAR_DIA): ocupa a
+    // linha inteira (`basis-full`, numa linha de título que quebra) ou a célula da grade (Montagem). Sem espaço
+    // para tudo numa linha, a pergunta fica em cima e os dois botões juntos embaixo.
     return (
-      <div role="group" aria-label="Confirmar fechamento com zero" className={clsx("flex flex-wrap items-center gap-2", className)}>
+      <div
+        role="group"
+        aria-label="Confirmar fechamento com zero"
+        className={clsx("flex flex-wrap items-center gap-2", className, "!max-w-none !basis-full !px-0")}
+      >
         <span className="text-15 font-semibold text-atencao-claro">Fechar o dia com zero?</span>
-        <Botao variante="contorno" altura={44} onClick={() => setConfirmarZero(false)}>
-          Cancelar
-        </Botao>
-        <Botao
-          variante="atencao"
-          altura={44}
-          onClick={() => {
-            setConfirmarZero(false);
-            aoFechar(true);
-          }}
-        >
-          Fechar com zero
-        </Botao>
+        <span className="ml-auto flex gap-2">
+          <Botao variante="contorno" altura={44} className={ALTURA_CONFIRMAR} onClick={() => setConfirmarZero(false)}>
+            Cancelar
+          </Botao>
+          <Botao
+            variante="atencao"
+            altura={44}
+            className={ALTURA_CONFIRMAR}
+            onClick={() => {
+              setConfirmarZero(false);
+              aoFechar(true);
+            }}
+          >
+            Fechar com zero
+          </Botao>
+        </span>
       </div>
     );
   }

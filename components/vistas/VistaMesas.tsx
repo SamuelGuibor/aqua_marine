@@ -14,7 +14,7 @@ import { rotuloMedida } from "@/lib/dominio/medidas";
 import { mesaAtiva } from "@/lib/dominio/montagem";
 import { formatarHora, formatarNumero, plural } from "@/lib/formatar";
 
-import { type ResultadoAcao, textoDeMesas, textoDoAlerta, textoDoErro } from "./montagem";
+import { type ErroDaAcao, type ResultadoAcao, textoDeMesas, textoDoAlerta, textoDoErro } from "./montagem";
 
 // Painel de Mesas da Montagem (SCRUM-53) e a gaveta de Operadoras (SCRUM-55), quadros Tela-Mesas-*. Vista pura:
 // recebe o estado do setor e as ações (a página liga ao servidor; a galeria, a um estado local). Casca "miolo que
@@ -54,10 +54,17 @@ export type VistaMesasProps = {
   aoFecharCorrecao: () => void;
   /** Recusa do servidor para o `−1`, já em texto. */
   rejeicao?: string | null;
+  /** Galeria: id da operadora com a confirmação "Remover …?" já aberta na gaveta. */
+  removendoOperadoraInicial?: string | null;
+  /** Galeria: o campo "Nova operadora" já preenchido, com o erro embaixo. */
+  novaOperadoraInicial?: { nome: string; erro?: ErroDaAcao };
 };
 
 /** O que a galeria guarda por estado (as ações e as aberturas a galeria monta). */
-export type ExemploMesas = Pick<VistaMesasProps, "estado" | "somenteLeitura" | "semConexao"> & {
+export type ExemploMesas = Pick<
+  VistaMesasProps,
+  "estado" | "somenteLeitura" | "semConexao" | "removendoOperadoraInicial" | "novaOperadoraInicial"
+> & {
   operadorasAberta?: boolean;
   mesaEmCorrecao?: number | null;
 };
@@ -99,6 +106,8 @@ export function VistaMesas({
   aoAbrirCorrecao,
   aoFecharCorrecao,
   rejeicao,
+  removendoOperadoraInicial = null,
+  novaOperadoraInicial,
 }: VistaMesasProps) {
   const { ocupado, rodar } = useEmCurso();
   const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});
@@ -423,12 +432,14 @@ export function VistaMesas({
             operadoras={operadoras}
             desabilitado={bloqueado || !estado}
             aoCriar={(nome) => rodar("operadora.criar", () => acoes.criarOperadora(nome))}
+            inicial={novaOperadoraInicial}
           />
         }
       >
         <ListaOperadoras
           operadoras={operadoras}
           mesas={mesas}
+          confirmandoInicial={removendoOperadoraInicial}
           desabilitado={bloqueado}
           ocupado={ocupado}
           aoRemover={(id) => rodar(`remover:${id}`, () => acoes.removerOperadora(id))}
@@ -483,17 +494,19 @@ function IndicadorAoVivo({ semConexao }: { semConexao: boolean }) {
 function ListaOperadoras({
   operadoras,
   mesas,
+  confirmandoInicial = null,
   desabilitado,
   ocupado,
   aoRemover,
 }: {
   operadoras: readonly OperadoraDoSetor[];
   mesas: readonly MesaDoSetor[];
+  confirmandoInicial?: string | null;
   desabilitado: boolean;
   ocupado: (chave: string) => boolean;
   aoRemover: (operadoraId: string) => Promise<ResultadoAcao | undefined>;
 }) {
-  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState<string | null>(confirmandoInicial);
   const [erro, setErro] = useState<string | null>(null);
 
   if (operadoras.length === 0) {
@@ -569,14 +582,17 @@ function NovaOperadora({
   operadoras,
   desabilitado,
   aoCriar,
+  inicial,
 }: {
   operadoras: readonly OperadoraDoSetor[];
   desabilitado: boolean;
   aoCriar: (nome: string) => Promise<ResultadoAcao | undefined>;
+  /** Galeria: nome já digitado e o erro de um envio anterior. */
+  inicial?: { nome: string; erro?: ErroDaAcao };
 }) {
   const id = useId();
-  const [nome, setNome] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [erro, setErro] = useState<string | null>(inicial?.erro ? textoDoErro(inicial.erro) : null);
   const [enviando, setEnviando] = useState(false);
 
   async function enviar(e: FormEvent) {

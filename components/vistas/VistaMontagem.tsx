@@ -37,6 +37,8 @@ export type MioloMontagemProps = {
   aoFecharDia: (confirmouZero: boolean) => void;
   /** Recusa do servidor, já em texto. */
   rejeicao?: string | null;
+  /** Galeria: abre com a confirmação "Fechar o dia com zero?" (total zero). */
+  confirmandoZeroInicial?: boolean;
 };
 
 export type VistaMontagemProps = MioloMontagemProps &
@@ -72,7 +74,15 @@ export function VistaMontagem({ situacao, textoSituacao, dataFixa, horaFixa, ...
 const semAcao = () => {};
 
 /** O miolo: painel Hoje e as raias. Vai dentro do `MioloOperador`. */
-export function MioloMontagem({ estado, somenteLeitura, agora, aoTocar, aoFecharDia, rejeicao }: MioloMontagemProps) {
+export function MioloMontagem({
+  estado,
+  somenteLeitura,
+  agora,
+  aoTocar,
+  aoFecharDia,
+  rejeicao,
+  confirmandoZeroInicial,
+}: MioloMontagemProps) {
   const resumo = resumoDoDia(estado, agora);
   const raias = raiasDaMontagem(estado, agora);
   const pilula = textoDaPilula(estado.mesas ?? []);
@@ -84,6 +94,7 @@ export function MioloMontagem({ estado, somenteLeitura, agora, aoTocar, aoFechar
         resumo={resumo}
         somenteLeitura={somenteLeitura}
         aoFecharDia={aoFecharDia}
+        confirmandoZeroInicial={confirmandoZeroInicial}
       />
 
       <section aria-label="Operadoras" className="flex min-w-0 flex-1 flex-col gap-3">
@@ -136,11 +147,13 @@ function PainelHoje({
   resumo,
   somenteLeitura,
   aoFecharDia,
+  confirmandoZeroInicial,
 }: {
   estado: EstadoDoSetor;
   resumo: ReturnType<typeof resumoDoDia>;
   somenteLeitura?: boolean;
   aoFecharDia: (confirmouZero: boolean) => void;
+  confirmandoZeroInicial?: boolean;
 }) {
   const { total, meta, pct } = resumo;
   const stats = [
@@ -202,7 +215,8 @@ function PainelHoje({
         aoFechar={aoFecharDia}
         disabled={somenteLeitura}
         tom="mon"
-        className="!min-h-[48px] w-full [grid-area:fd] tablet:w-auto tablet:justify-self-end posto:mt-auto posto:w-full posto:self-stretch"
+        confirmandoZeroInicial={confirmandoZeroInicial}
+        className="!min-h-[48px] w-full [grid-area:fd] tablet:w-auto tablet:justify-self-end posto:mt-auto posto:w-full posto:!basis-auto posto:self-stretch"
       />
     </section>
   );
@@ -225,7 +239,9 @@ function Raia({
         "grid items-center gap-3 rounded-22 border border-borda bg-cartao p-3.5 tablet:px-4",
         "[grid-template-areas:'who_tot'_'mesas_mesas'] [grid-template-columns:minmax(0,1fr)_auto]",
         "largo:gap-[18px] largo:px-5 largo:[grid-template-areas:'who_mesas_tot'] largo:[grid-template-columns:190px_minmax(0,1fr)_168px]",
-        "posto:min-h-[150px] posto:flex-1",
+        // flex-[1_0_auto]: as raias esticam até o pé, mas nunca ficam menores que o conteúdo (uma operadora em
+        // 3 mesas quebra os cartões em 2 linhas; com flex-1 a raia encolhia e a mesa 3 invadia a raia de baixo).
+        "posto:min-h-[150px] posto:flex-[1_0_auto]",
       )}
     >
       <div className="flex min-w-0 items-center gap-3.5 [grid-area:who]">

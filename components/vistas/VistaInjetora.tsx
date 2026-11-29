@@ -27,6 +27,8 @@ export type VistaInjetoraProps = {
   horaFixa?: string;
   /** Abre com a confirmação de fechamento para esta medida. */
   confirmacaoInicial?: number | null;
+  /** Abre com a confirmação "Fechar o dia com zero?" (total zero). */
+  confirmandoZeroInicial?: boolean;
 };
 
 const semAcao = () => {};
@@ -40,6 +42,7 @@ export function VistaInjetora({
   dataFixa,
   horaFixa,
   confirmacaoInicial,
+  confirmandoZeroInicial,
 }: VistaInjetoraProps) {
   return (
     <div className="casca-cabe casca-operador bg-fundo text-texto" style={estiloDoSetor("inj")}>
@@ -61,6 +64,7 @@ export function VistaInjetora({
           aviso={aviso}
           agoraFixo={agoraFixo}
           confirmacaoInicial={confirmacaoInicial}
+          confirmandoZeroInicial={confirmandoZeroInicial}
         />
       </MioloOperador>
     </div>

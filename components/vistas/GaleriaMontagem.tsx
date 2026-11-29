@@ -65,7 +65,15 @@ export function GaleriaMontagem(exemplo: ExemploMontagem) {
 
 const OK: ResultadoAcao = { ok: true };
 
-export function GaleriaMesas({ estado: inicial, somenteLeitura, semConexao, operadorasAberta, mesaEmCorrecao }: ExemploMesas) {
+export function GaleriaMesas({
+  estado: inicial,
+  somenteLeitura,
+  semConexao,
+  operadorasAberta,
+  mesaEmCorrecao,
+  removendoOperadoraInicial,
+  novaOperadoraInicial,
+}: ExemploMesas) {
   const [estado, setEstado] = useState(inicial);
   const [gaveta, setGaveta] = useState(Boolean(operadorasAberta));
   const [correcao, setCorrecao] = useState<number | null>(mesaEmCorrecao ?? null);
@@ -178,6 +186,8 @@ export function GaleriaMesas({ estado: inicial, somenteLeitura, semConexao, oper
       mesaEmCorrecao={correcao}
       aoAbrirCorrecao={setCorrecao}
       aoFecharCorrecao={() => setCorrecao(null)}
+      removendoOperadoraInicial={removendoOperadoraInicial}
+      novaOperadoraInicial={novaOperadoraInicial}
     />
   );
 }

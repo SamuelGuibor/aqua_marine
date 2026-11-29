@@ -45,7 +45,8 @@ export function CartaoFabrica({ rotulo, titulo, setor, acao, children }: CartaoF
       aria-label={rotulo}
       className="flex min-h-0 min-w-0 flex-col gap-3.5 rounded-18 border border-borda bg-cartao p-4"
     >
-      <div className="flex min-h-[44px] flex-none items-center justify-between gap-3">
+      {/* flex-wrap: uma ação larga (a confirmação "Fechar o dia com zero?") desce para a linha de baixo. */}
+      <div className="flex min-h-[44px] flex-none flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <span className={clsx("whitespace-nowrap text-15 font-bold tracking-[0.1em]", COR_DO_SETOR[setor].titulo)}>
           {titulo}
         </span>

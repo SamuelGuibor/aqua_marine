@@ -208,6 +208,29 @@ export const montagem: Record<EstadoDe<"montagem">, ExemploMontagem> = {
       ],
     }),
   },
+  // Helena em 3 mesas (1, 2 e 5): a raia dela tem 3 cartões de mesa.
+  "tres-mesas": {
+    ...BARRA,
+    estado: estadoDeExemplo({
+      mesas: [
+        ...MESAS_DO_QUADRO.slice(0, 4),
+        { numero: 5, operadora: "Helena", metros: 4, placas: 18, pulso: "09:19:40" },
+        { numero: 6 },
+      ],
+    }),
+  },
+  // Mesas configuradas e nenhuma placa no dia; segurou "Fechar dia…": pede "Fechar o dia com zero?".
+  "fechar-zero": {
+    ...BARRA,
+    situacao: "sem_producao",
+    textoSituacao: undefined,
+    horaFixa: "17:05",
+    confirmandoZeroInicial: true,
+    estado: estadoDeExemplo({
+      agora: "17:05",
+      mesas: MESAS_DO_QUADRO.map(({ numero, operadora, metros }) => ({ numero, operadora, metros })),
+    }),
+  },
   "dia-fechado": {
     ...BARRA,
     situacao: "fechado",

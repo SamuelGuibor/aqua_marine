@@ -5,7 +5,7 @@
 import type { ExemploMesas } from "@/components/vistas/VistaMesas";
 import type { EstadoDe } from "@/lib/telas/registro";
 
-import { estadoDeExemplo, MESAS_DO_QUADRO, type MesaDeExemplo } from "./montagem";
+import { estadoDeExemplo, idDaOperadora, MESAS_DO_QUADRO, type MesaDeExemplo } from "./montagem";
 
 const padrao = estadoDeExemplo({ mesas: MESAS_DO_QUADRO });
 
@@ -23,6 +23,14 @@ const MUITAS: MesaDeExemplo[] = [
 export const mesas: Record<EstadoDe<"mesas">, ExemploMesas> = {
   padrao: { estado: padrao },
   operadoras: { estado: padrao, operadorasAberta: true },
+  // Tocou na lixeira de Helena (mesas 1 e 2): a confirmação na própria linha.
+  "operadoras-remover": { estado: padrao, operadorasAberta: true, removendoOperadoraInicial: idDaOperadora("Helena") },
+  // Digitou "maria" (já existe Maria) e tocou em Adicionar: o erro embaixo do campo.
+  "operadoras-nome-repetido": {
+    estado: padrao,
+    operadorasAberta: true,
+    novaOperadoraInicial: { nome: "maria", erro: "nome_repetido" },
+  },
   corrigir: { estado: padrao, mesaEmCorrecao: 3 },
   "sem-pendentes": {
     estado: estadoDeExemplo({
