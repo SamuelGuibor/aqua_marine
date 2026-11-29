@@ -4,7 +4,8 @@
 // 07:30–07:42 Troca de medida (operador), 08:20–08:44 Manutenção › Compressor / ar (respondeu 08:35) e o café desde
 // 09:45. Soma: 43 + 18 + 12 + 13 = 1h26 em 5 paradas, 2 refeições, 4 avisos (1 sem resposta).
 // Sem banco: a galeria, os testes das contas e o teste de integração (que grava o mesmo dia no PGlite).
-import type { CategoriaRH, ConfigPausasRH, DispensaRH, MotivoRH, PausaRH } from "../consultas/pausas-rh";
+import type { ResumoAgora, ResumoSetor } from "../consultas/agora";
+import type { CategoriaRH, ConfigPausasRH, DadosPausasRH, DispensaRH, MotivoRH, PausaRH } from "../consultas/pausas-rh";
 import { CATEGORIAS_DE_PAUSA, MOTIVOS_DE_PAUSA } from "../db/catalogo-pausas";
 import type { SetorId } from "../dominio/tablets";
 
@@ -158,5 +159,77 @@ export function paraPausaRH(p: PausaDeExemplo, categorias: readonly CategoriaRH[
     avisoEm: p.aviso ? horaDoDia(p.dia, p.aviso) : null,
     respondidaEm: p.respondida ? horaDoDia(p.dia, p.respondida) : null,
     classificadaEm: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// "Setores agora" e a leitura inteira (galeria e testes das contas)
+// ---------------------------------------------------------------------------
+
+const NOMES: Record<SetorId, string> = { inj: "Injetora", mon: "Montagem", tes: "Teste & Embalagem" };
+const UNIDADES: Record<SetorId, string> = { inj: "boas", mon: "montadas", tes: "embaladas" };
+
+/** Um setor do resumo de /api/agora (só o que "Setores agora" usa é realista). */
+export function setorDoResumo(setorId: SetorId, extra: Partial<ResumoSetor> = {}): ResumoSetor {
+  return {
+    setorId,
+    nome: NOMES[setorId],
+    unidade: UNIDADES[setorId],
+    valor: 76,
+    meta: 270,
+    pct: 28,
+    pctBarra: 28,
+    faltam: 194,
+    acima: null,
+    ritmo: null,
+    previsao: "—",
+    situacao: "rodando",
+    pausaCategoria: null,
+    paradoDesde: null,
+    parada: null,
+    versao: 1,
+    porMedida: [],
+    primeiroEm: horaDoDia(DIA_PAUSAS, "07:02"),
+    ultimoEm: null,
+    ...extra,
+  };
+}
+
+/** Injetora (última placa 09:48) e Montagem (último pulso 09:47) rodando; Teste & Emb. no café desde 09:45. */
+export function resumoDeExemplo(): ResumoAgora {
+  return {
+    dia: DIA_PAUSAS,
+    atualizadoEm: AGORA_PAUSAS,
+    versao: `${DIA_PAUSAS}:1.1.1`,
+    setores: [
+      setorDoResumo("inj", { ultimoEm: horaDoDia(DIA_PAUSAS, "09:48") }),
+      setorDoResumo("mon", { ultimoEm: horaDoDia(DIA_PAUSAS, "09:47") }),
+      setorDoResumo("tes", {
+        situacao: "pausado",
+        pausaCategoria: "Refeição",
+        parada: { tipo: "pausado", id: ID_CAFE_TES, categoria: "Refeição", motivo: "Café", desde: horaDoDia(DIA_PAUSAS, "09:45"), planejada: true },
+        ultimoEm: horaDoDia(DIA_PAUSAS, "09:44"),
+      }),
+    ],
+  };
+}
+
+/** A leitura da tela com o dia do protótipo (ou outras pausas). */
+export function dadosPausasDeExemplo(
+  pausas: readonly PausaDeExemplo[] = [...PAUSAS_DO_MES, ...PAUSAS_DE_ONTEM, ...PAUSAS_DE_HOJE],
+  extra: Partial<DadosPausasRH> = {},
+): DadosPausasRH {
+  const config = extra.config ?? configDeExemplo();
+  return {
+    pausas: pausas.map((p) => paraPausaRH(p, config.categorias)),
+    dispensas: [...DISPENSAS_DE_EXEMPLO],
+    dia: DIA_PAUSAS,
+    ontem: ONTEM_PAUSAS,
+    inicioMes: "2026-11-01",
+    primeiroDiaDoMes: "2026-11-03",
+    atualizadoEm: AGORA_PAUSAS,
+    config,
+    resumo: resumoDeExemplo(),
+    ...extra,
   };
 }
