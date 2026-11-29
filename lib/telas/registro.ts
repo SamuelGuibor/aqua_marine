@@ -232,6 +232,14 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
+  // RH (SCRUM-15 em diante). Cada tela entra logo abaixo da sua marca. A página do RH rola em todas as janelas.
+  // [tela: rh-navegacao]
+  // Barra do RH (SCRUM-66) com o miolo provisório de cada aba (estado = aba ativa).
+  "rh-navegacao": {
+    estados: ["agora", "desempenho", "pedidos", "pausas"],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;

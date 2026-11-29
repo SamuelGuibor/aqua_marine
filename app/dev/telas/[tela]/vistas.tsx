@@ -34,6 +34,10 @@ import { GaleriaMesas, GaleriaMontagem } from "@/components/vistas/GaleriaMontag
 import { montagem } from "@/lib/exemplos/montagem";
 // [importa: mesas]
 import { mesas } from "@/lib/exemplos/mesas";
+// RH (SCRUM-15 em diante): importações de cada tela abaixo da sua marca.
+// [importa: rh-navegacao]
+import { VistaNavegacaoRH } from "@/components/vistas/VistaNavegacaoRH";
+import { rhNavegacao } from "@/lib/exemplos/rh-navegacao";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -93,4 +97,7 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   montagem: (estado) => <GaleriaMontagem key={estado} {...montagem[estado as EstadoDe<"montagem">]} />,
   // [vista: mesas]
   mesas: (estado) => <GaleriaMesas key={estado} {...mesas[estado as EstadoDe<"mesas">]} />,
+  // RH (SCRUM-15 em diante).
+  // [vista: rh-navegacao]
+  "rh-navegacao": comExemplos(VistaNavegacaoRH, rhNavegacao),
 };
