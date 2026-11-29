@@ -68,14 +68,13 @@ export function useSetorAoVivo(
   const reenvio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const recarregar = vivo.recarregar;
 
-  // A leitura nova já traz o que foi aplicado: sai da lista.
+  // A leitura nova já traz o que foi aplicado: deixa de contar por cima (derivado no render) e sai da lista
+  // na próxima mudança da lista (a ref guarda a última leitura para isso).
+  const ultimaLeitura = useRef<EstadoDoSetor | null>(null);
   useEffect(() => {
-    if (!vivo.dados) return;
-    setPendentes((p) => {
-      const resto = pendentesRestantes(vivo.dados, p);
-      return resto.length === p.length ? p : resto;
-    });
+    ultimaLeitura.current = vivo.dados;
   }, [vivo.dados]);
+  const vigentes = useMemo(() => pendentesRestantes(vivo.dados, pendentes), [vivo.dados, pendentes]);
 
   useEffect(() => {
     if (!rejeicao) return;
@@ -85,6 +84,7 @@ export function useSetorAoVivo(
 
   useEffect(() => () => clearTimeout(reenvio.current), []);
 
+  const despacharRef = useRef<() => Promise<void>>(async () => {});
   const despachar = useCallback(async () => {
     if (enviando.current) return;
     const lote = fila.current.filter((p) => p.versaoAplicada === null);
@@ -123,12 +123,15 @@ export function useSetorAoVivo(
     } catch {
       // Sem rede: tenta de novo daqui a pouco, na mesma ordem.
       clearTimeout(reenvio.current);
-      reenvio.current = setTimeout(() => void despachar(), REENVIO_MS);
+      reenvio.current = setTimeout(() => void despacharRef.current(), REENVIO_MS);
     } finally {
       enviando.current = false;
     }
-    if (fila.current.some((p) => p.versaoAplicada === null)) void despachar();
+    if (fila.current.some((p) => p.versaoAplicada === null)) void despacharRef.current();
   }, [recarregar]);
+  useEffect(() => {
+    despacharRef.current = despachar;
+  }, [despachar]);
 
   const enviar = useCallback(
     (novo: NovoItem): ItemFila => {
@@ -146,7 +149,7 @@ export function useSetorAoVivo(
         placas: novo.tipo === "registro" ? novo.placas : undefined,
       };
       fila.current.push(pendente);
-      setPendentes((p) => [...p, pendente]);
+      setPendentes((p) => [...pendentesRestantes(ultimaLeitura.current, p), pendente]);
       void despachar();
       return item;
     },
@@ -154,8 +157,8 @@ export function useSetorAoVivo(
   );
 
   const estado = useMemo(
-    () => (vivo.dados ? aplicarPendentes(vivo.dados, pendentes) : null),
-    [vivo.dados, pendentes],
+    () => (vivo.dados ? aplicarPendentes(vivo.dados, vigentes) : null),
+    [vivo.dados, vigentes],
   );
 
   return {
@@ -165,7 +168,7 @@ export function useSetorAoVivo(
     carregando: vivo.carregando,
     enviar,
     rejeicao,
-    aguardando: pendentes.filter((p) => p.versaoAplicada === null).length,
+    aguardando: vigentes.filter((p) => p.versaoAplicada === null).length,
     recarregar,
   };
 }
