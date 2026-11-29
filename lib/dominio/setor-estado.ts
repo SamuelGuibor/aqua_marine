@@ -67,8 +67,9 @@ export async function versaoAtual(tx: Pick<Tx, "select">, setorId: SetorId): Pro
 
 /**
  * Só a versão do setor (SCRUM-17): escrita de fora do setor (o RH mexendo no estoque e nas OP que o tablet do Teste
- * mostra) que o polling do tablet precisa ver. Não mexe na última atividade nem no último registro: uma ação do RH
- * não é atividade da Embalagem e não pode esconder o aviso de parada (`marcarMudanca` mexe).
+ * mostra) que o polling do tablet precisa ver. Não mexe na última atividade nem no último registro (`marcarMudanca`
+ * mexe na última atividade): uma ação do RH não é atividade da Embalagem. O aviso de parada não depende disso (ele lê
+ * os registros, o fim da última pausa e a dispensa, não `setor_estado.ultima_atividade_em`).
  */
 export async function subirVersaoDoSetor(tx: Tx, setorId: SetorId, agora: Date): Promise<void> {
   await tx.insert(setorEstado).values({ setorId }).onConflictDoNothing({ target: setorEstado.setorId });
