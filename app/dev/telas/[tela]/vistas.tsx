@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 
 import {
+  GaleriaAdminBotoes,
   GaleriaAdminRegistro,
   GaleriaAdminTablets,
   GaleriaAdminUsuarios,
@@ -94,8 +95,9 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   ),
   entrar: (estado) => <VistaEntrar key={estado} {...entrar[estado as EstadoDe<"entrar">]} />,
   area: comExemplos(VistaAreaDeExemplo, area),
-  // Admin (SCRUM-41/43): a vista dentro da CascaAdmin; key recomeça o estado inicial a cada troca.
+  // Admin (SCRUM-41/43/89): a vista dentro da CascaAdmin; key recomeça o estado inicial a cada troca.
   "admin-tablets": (estado) => <GaleriaAdminTablets key={estado} estado={estado} />,
+  "admin-botoes": (estado) => <GaleriaAdminBotoes key={estado} estado={estado} />,
   "admin-usuarios": (estado) => <GaleriaAdminUsuarios key={estado} estado={estado} />,
   "admin-registro": (estado) => <GaleriaAdminRegistro key={estado} estado={estado} />,
   // Casca do operador e cabeçalho de tela (SCRUM-45).

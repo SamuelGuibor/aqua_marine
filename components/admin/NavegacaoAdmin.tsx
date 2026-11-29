@@ -12,14 +12,13 @@ import { Logo } from "@/components/Logo";
 // Linha de cima 68 px; no celular "Ir para o RH" desce de linha e as abas rolam na horizontal.
 // A aba ativa vem do caminho; a galeria, que não tem o caminho do Admin, passa `abaAtiva`.
 
-export type AbaAdmin = "tablets" | "usuarios" | "registro";
+export type AbaAdmin = "tablets" | "botoes" | "usuarios" | "registro";
 
-type Aba = { chave: AbaAdmin | "botoes"; texto: string; href?: string };
+type Aba = { chave: AbaAdmin; texto: string; href: string };
 
 const ABAS: readonly Aba[] = [
   { chave: "tablets", texto: "Tablets", href: "/admin/tablets" },
-  // Fase 3 (SCRUM-89): só o rótulo, sem rota.
-  { chave: "botoes", texto: "Botões ESP32 · fase 3" },
+  { chave: "botoes", texto: "Botões ESP32", href: "/admin/botoes" },
   { chave: "usuarios", texto: "Usuários", href: "/admin/usuarios" },
   { chave: "registro", texto: "Registro de ações", href: "/admin/registro-de-acoes" },
 ];
@@ -27,7 +26,7 @@ const ABAS: readonly Aba[] = [
 export function NavegacaoAdmin({ abaAtiva }: { abaAtiva?: AbaAdmin }) {
   const caminho = usePathname();
   const ativa =
-    abaAtiva ?? ABAS.find((aba) => aba.href && (caminho === aba.href || caminho.startsWith(`${aba.href}/`)))?.chave;
+    abaAtiva ?? ABAS.find((aba) => caminho === aba.href || caminho.startsWith(`${aba.href}/`))?.chave;
 
   // No celular as abas rolam de lado: a ativa entra à vista (Registro de ações é a última).
   const abas = useRef<HTMLDivElement>(null);
@@ -64,31 +63,21 @@ export function NavegacaoAdmin({ abaAtiva }: { abaAtiva?: AbaAdmin }) {
         </div>
 
         <div ref={abas} className="-mx-3.5 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {ABAS.map((aba) => {
-            const classes = clsx(
-              "inline-flex min-h-[48px] shrink-0 items-center whitespace-nowrap border-b-[3px] px-3.5 text-16 no-underline",
-              aba.chave === ativa
-                ? "border-acao-selecao font-bold text-texto-branco"
-                : "border-transparent font-semibold",
-            );
-            if (!aba.href) {
-              return (
-                <span key={aba.chave} aria-disabled="true" className={clsx(classes, "text-texto-desabilitado")}>
-                  {aba.texto}
-                </span>
-              );
-            }
-            return (
-              <Link
-                key={aba.chave}
-                href={aba.href}
-                aria-current={aba.chave === ativa ? "page" : undefined}
-                className={clsx(classes, aba.chave !== ativa && "text-texto-apoio hover:text-texto")}
-              >
-                {aba.texto}
-              </Link>
-            );
-          })}
+          {ABAS.map((aba) => (
+            <Link
+              key={aba.chave}
+              href={aba.href}
+              aria-current={aba.chave === ativa ? "page" : undefined}
+              className={clsx(
+                "inline-flex min-h-[48px] shrink-0 items-center whitespace-nowrap border-b-[3px] px-3.5 text-16 no-underline",
+                aba.chave === ativa
+                  ? "border-acao-selecao font-bold text-texto-branco"
+                  : "border-transparent font-semibold text-texto-apoio hover:text-texto",
+              )}
+            >
+              {aba.texto}
+            </Link>
+          ))}
         </div>
       </div>
     </nav>

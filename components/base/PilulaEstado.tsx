@@ -12,7 +12,12 @@ export type EstadoPilula =
   | "vinculado"
   | "aguardando"
   | "ativa"
-  | "configurar";
+  | "configurar"
+  // Botão ESP32 (SCRUM-89).
+  | "funcionando"
+  | "sem-sinal"
+  | "nunca-conectou"
+  | "desativado";
 
 const ESTILO: Record<EstadoPilula, { caixa: string; ponto: string; texto: string }> = {
   rodando: { caixa: "bg-boa-fundo text-boa-claro", ponto: "bg-boa", texto: "Rodando" },
@@ -36,6 +41,10 @@ const ESTILO: Record<EstadoPilula, { caixa: string; ponto: string; texto: string
   },
   ativa: { caixa: "bg-boa-fundo text-boa-claro", ponto: "bg-boa", texto: "Ativa" },
   configurar: { caixa: "bg-atencao-fundo text-atencao-claro", ponto: "bg-atencao", texto: "Configurar" },
+  funcionando: { caixa: "bg-boa-fundo text-boa-claro", ponto: "bg-boa", texto: "Funcionando" },
+  "sem-sinal": { caixa: "bg-atencao-fundo text-atencao-claro", ponto: "bg-atencao", texto: "Sem sinal" },
+  "nunca-conectou": { caixa: "bg-azulejo-botao text-texto-apoio", ponto: "bg-borda-forte", texto: "Nunca conectou" },
+  desativado: { caixa: "bg-azulejo-botao text-texto-apoio", ponto: "bg-borda-forte", texto: "Desativado" },
 };
 
 export const TEXTO_DO_ESTADO = Object.fromEntries(
