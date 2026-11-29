@@ -260,7 +260,7 @@ export async function lerPedidosEEstoque(db: Leitor, agora: Date): Promise<Omit<
     dia: hoje,
     ultimoDadoEm: ultimo[0]?.em ? iso(ultimo[0].em) : null,
     medidas: porMedida,
-    entradasPorDia: listaEntradas.map(({ ultimo: _u, ...e }) => e),
+    entradasPorDia: listaEntradas.map((e) => ({ dia: e.dia, medidaId: e.medidaId, pacotes: e.pacotes })),
     ultimaEntradaHoje: listaEntradas
       .filter((e) => e.dia === hoje && e.ultimo > 0)
       .map((e) => ({ medidaId: e.medidaId, em: new Date(e.ultimo).toISOString() })),
@@ -377,8 +377,8 @@ export function montarMovimentacoes(
 /** A leitura com a versão (hash do conteúdo, sem a hora da leitura). */
 export async function pedidosEEstoqueDe(db: Leitor, agora: Date): Promise<PedidosEEstoque> {
   const dados = await lerPedidosEEstoque(db, agora);
-  const { atualizadoEm: _a, ...conteudo } = dados;
-  const versao = createHash("sha1").update(JSON.stringify(conteudo)).digest("base64url").slice(0, 16);
+  // A hora da leitura fica de fora (JSON.stringify ignora `undefined`).
+  const versao = createHash("sha1").update(JSON.stringify({ ...dados, atualizadoEm: undefined })).digest("base64url").slice(0, 16);
   return { versao, ...dados };
 }
 
