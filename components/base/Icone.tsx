@@ -152,6 +152,19 @@ const DESENHOS = {
     </>
   ),
   pausa: <path d="M8 5v14M16 5v14" />,
+  // Categorias de pausa (SCRUM-60; `pausa_categoria.icone`), do quadro Tela-Injetora-TabletH-Pausa.
+  chave: (
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  ),
+  caixa: (
+    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.27 6.96 12 12.01l8.73-5.05M12 22.08V12" />
+  ),
+  regua: (
+    <path d="M21.3 8.7 8.7 21.3a2.4 2.4 0 0 1-3.4 0l-2.6-2.6a2.4 2.4 0 0 1 0-3.4L15.3 2.7a2.4 2.4 0 0 1 3.4 0l2.6 2.6a2.4 2.4 0 0 1 0 3.4zM7.5 10.5l2 2M10.5 7.5l2 2M4.5 13.5l2 2M13.5 4.5l2 2" />
+  ),
+  talheres: <path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM6 2v2M10 2v2M14 2v2" />,
+  raio: <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
+  interrogacao: <path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM8 12h.01M12 12h.01M16 12h.01" />,
   play: <path d="M7 4.5v15l12-7.5-12-7.5z" />,
   engrenagem: (
     <>

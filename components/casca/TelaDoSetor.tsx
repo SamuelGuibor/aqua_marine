@@ -2,12 +2,11 @@ import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 
 import { paginaAcessoAoSetor } from "@/lib/auth/acesso";
-import type { SituacaoSetor } from "@/lib/consultas/agora";
-import { estadoDoSetorDaRequisicao } from "@/lib/consultas/setor";
+import { SetorComPausaAoVivo } from "@/components/pausa/SetorComPausa";
+import { type EstadoDoSetor, estadoDoSetorDaRequisicao } from "@/lib/consultas/setor";
 import { ROTA_SETOR, type SetorId } from "@/lib/dominio/tablets";
 
 import { EsqueletoCabecalhoOperador } from "./CabecalhoOperador";
-import { CabecalhoOperadorAoVivo } from "./CabecalhoOperadorAoVivo";
 import { MioloOperador } from "./CascaOperador";
 import { ProvedorModoSetor } from "./ModoSetor";
 
@@ -15,6 +14,7 @@ import { ProvedorModoSetor } from "./ModoSetor";
 // casca com o esqueleto da barra; atrás do <Suspense> ficam o vínculo, a sessão e o estado do setor
 // (com cacheComponents nada disso entra no shell). Tablet de outro setor é levado para o dele; sem tablet e
 // sem sessão, /entrar. O miolo recebe o setor e o modo só leitura pelo contexto (`useModoSetor`).
+// A barra, a faixa de pausado e o aviso de parada (SCRUM-60 e 61) vêm de `SetorComPausaAoVivo`.
 
 export type TelaDoSetorProps = {
   setor: SetorId;
@@ -42,31 +42,29 @@ export function TelaDoSetor({ setor, sufixo, children }: TelaDoSetorProps) {
   );
 }
 
-async function situacaoAgora(setor: SetorId): Promise<SituacaoSetor> {
+async function estadoAgora(setor: SetorId): Promise<EstadoDoSetor | null> {
   try {
-    return (await estadoDoSetorDaRequisicao(setor)).situacao;
+    return await estadoDoSetorDaRequisicao(setor);
   } catch (erro) {
     unstable_rethrow(erro);
     // Sem leitura agora: a pílula começa em "Sem produção hoje" e o polling corrige na próxima consulta.
     console.error("Tela do setor: falha ao ler o estado", erro);
-    return "sem_producao";
+    return null;
   }
 }
 
 async function ConteudoDoSetor({ setor, sufixo, children }: TelaDoSetorProps) {
   const { modo } = await paginaAcessoAoSetor(setor);
   const somenteLeitura = modo === "leitura";
-  const situacaoInicial = await situacaoAgora(setor);
+  const inicial = await estadoAgora(setor);
   return (
     <ProvedorModoSetor valor={{ setor, somenteLeitura }}>
-      <CabecalhoOperadorAoVivo
-        setor={setor}
-        sufixo={sufixo}
-        situacaoInicial={situacaoInicial}
-        somenteLeitura={somenteLeitura}
-        hrefHistorico={`${ROTA_SETOR[setor]}/historico`}
-      />
-      <MioloOperador somenteLeitura={somenteLeitura}>{children}</MioloOperador>
+      <SetorComPausaAoVivo
+        inicial={inicial}
+        barra={{ setor, sufixo, somenteLeitura, hrefHistorico: `${ROTA_SETOR[setor]}/historico` }}
+      >
+        <MioloOperador somenteLeitura={somenteLeitura}>{children}</MioloOperador>
+      </SetorComPausaAoVivo>
     </ProvedorModoSetor>
   );
 }

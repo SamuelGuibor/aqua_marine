@@ -174,7 +174,7 @@ describe("pausa.iniciar e pausa.encerrar (CA3, CA4)", () => {
   it("Outro registra só com a categoria", async () => {
     const outro = item("inj", "pausa.iniciar", { pausaId: uuid(), origem: "operador", categoriaId: "outro" }, min(21));
     expect(resultado(await enviar("inj", [outro], min(21)))).toEqual([{ id: outro.id, resultado: "aplicada" }]);
-    await enviar("inj", [item("inj", "pausa.encerrar", { pausaId: outro.dados.pausaId as string }, min(22))], min(22));
+    await enviar("inj", [item("inj", "pausa.encerrar", { pausaId: (outro.dados as { pausaId: string }).pausaId }, min(22))], min(22));
   });
 });
 

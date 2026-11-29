@@ -157,6 +157,10 @@ export const TELAS = {
       "so-leitura",
       "recusa",
       "limite",
+      "pausa",
+      "pausa-manual",
+      "pausado",
+      "pausado-longo",
     ],
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
@@ -179,6 +183,8 @@ export const TELAS = {
       "dia-fechado",
       "so-leitura",
       "limite",
+      "pausa",
+      "pausado",
     ],
     naoRola: ["pc", "tablet-h", "tablet-v"],
     // "Fechar o dia com zero?" no tablet em pé: a pergunta e os botões descem para baixo do título do Resumo do
@@ -190,7 +196,18 @@ export const TELAS = {
   // Montagem (SCRUM-54), quadros Tela-Montagem-*. Com até 3 raias cabe sem rolar em pc, tablet-h e tablet-v (CA8);
   // com 4 operadoras cada raia mantém os 150 px e a página rola (decisão do card).
   montagem: {
-    estados: ["padrao", "meta-batida", "sem-mesa", "quatro-operadoras", "tres-mesas", "fechar-zero", "dia-fechado", "so-leitura"],
+    estados: [
+      "padrao",
+      "meta-batida",
+      "sem-mesa",
+      "quatro-operadoras",
+      "tres-mesas",
+      "fechar-zero",
+      "dia-fechado",
+      "so-leitura",
+      "pausa",
+      "pausado",
+    ],
     naoRola: ["pc", "tablet-h", "tablet-v"],
     // Uma operadora em 3 mesas: no tablet deitado a raia dela quebra os cartões em 2 linhas e as 3 raias passam de
     // 800 (878 px de página); no pc (900) e no tablet em pé (cartões numa linha) cabe.

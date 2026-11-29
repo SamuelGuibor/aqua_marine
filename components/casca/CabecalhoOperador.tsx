@@ -38,6 +38,8 @@ export type CabecalhoOperadorProps = {
   aoPausar?: () => void;
   /** Rótulo do botão de pausa ("Retomar" com pausa aberta). */
   rotuloPausar?: string;
+  /** Ícone do botão de pausa ("play" no Retomar). */
+  iconePausar?: "pausa" | "play";
   /** Galeria: data e hora paradas. */
   dataFixa?: string;
   horaFixa?: string;
@@ -54,6 +56,7 @@ export function CabecalhoOperador({
   hrefHistorico,
   aoPausar,
   rotuloPausar = "Pausar",
+  iconePausar = "pausa",
   dataFixa,
   horaFixa,
 }: CabecalhoOperadorProps) {
@@ -106,7 +109,7 @@ export function CabecalhoOperador({
             <Botao
               variante="atencao"
               altura={48}
-              icone="pausa"
+              icone={iconePausar}
               onClick={aoPausar}
               disabled={somenteLeitura}
               className="min-w-0"

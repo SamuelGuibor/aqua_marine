@@ -34,7 +34,7 @@ export function TecladoRegistro({ colunas, principal, secundarios, apoio }: Tecl
     <section
       aria-label="Registrar"
       className={clsx(
-        "order-first grid flex-none grid-cols-1 gap-3",
+        "teclado-registro order-first grid flex-none grid-cols-1 gap-3",
         "tablet:grid-rows-[clamp(220px,24dvh,300px)_auto] tablet:gap-4",
         "posto:order-none posto:h-[260px] posto:grid-rows-1",
         GRADE[colunas],

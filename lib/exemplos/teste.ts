@@ -44,6 +44,21 @@ const padrao = estadoDeExemplo({
   estoque: ESTOQUE(384),
 });
 
+// Pausas (SCRUM-60 e 61, Tela-Teste-TabletH-Pausa): último toque às 09:05 e, às 09:21, 16 min sem contar
+// (limite 15): o aviso automático abre sozinho.
+const ULTIMOS_PARADA = [
+  registro(161, { tipo: "tes_pacote", medidaId: MEDIDA.m3, loteId: LOTE_1, ocorridoEm: hora("09:05"), placas: 10 }),
+];
+
+const baseDaPausa = {
+  setorId: "tes",
+  agora: hora("09:21"),
+  primeiroEm: hora("07:10"),
+  lote: { id: LOTE_1, medidaId: MEDIDA.m3, sequencia: 1, abertoEm: hora("07:10"), linhas: LINHAS_DO_QUADRO },
+  ultimos: ULTIMOS_PARADA,
+  estoque: ESTOQUE(384),
+} as const;
+
 export const teste: Record<EstadoDe<"teste">, VistaTesteDeExemploProps> = {
   padrao: { estado: padrao, ...FIXOS },
   // Tocar em 4 m com o pacote de 3 m aberto (Tela-Teste-TabletH-Lote).
@@ -228,5 +243,24 @@ export const teste: Record<EstadoDe<"teste">, VistaTesteDeExemploProps> = {
     dataFixa: "Terça, 03/11",
     horaFixa: "23:50",
     agoraFixo: hora("23:50"),
+  },
+  // Aviso automático aberto: "O Teste & Embalagem está parado há 16 min", "Nada registrado desde 09:05".
+  pausa: { estado: estadoDeExemplo({ ...baseDaPausa, situacao: "parado_sem_motivo" }), ...FIXOS },
+  // Pausado em Manutenção › Compressor / ar desde 09:05: faixa amarela e Retomar.
+  pausado: {
+    estado: estadoDeExemplo({
+      ...baseDaPausa,
+      situacao: "pausado",
+      parada: {
+        tipo: "pausado",
+        id: idExemplo(960),
+        categoria: "Manutenção",
+        motivo: "Compressor / ar",
+        desde: hora("09:05"),
+        planejada: false,
+      },
+      paradoMin: 16,
+    }),
+    ...FIXOS,
   },
 };

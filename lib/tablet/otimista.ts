@@ -159,6 +159,14 @@ export function aplicarPendentes(estado: EstadoDoSetor, pendentes: readonly Pend
         if (d.quantidade > 0 || !e.totais.ultimoEm) e.totais.ultimoEm = item.ocorridoEm;
         e.totais.primeiroEm ??= item.ocorridoEm;
         if (e.situacao === "sem_producao" || e.situacao === "fechado") e.situacao = "rodando";
+        // O toque conta e encerra a pausa aberta (SCRUM-47); a contagem do aviso recomeça nele.
+        if (d.natureza === "toque") {
+          if (e.situacao === "pausado" || e.situacao === "parado_sem_motivo") {
+            e.situacao = "rodando";
+            e.parada = null;
+          }
+          e.atividade = { ...e.atividade, ultimoRegistroEm: item.ocorridoEm, ultimaAtividadeEm: item.ocorridoEm };
+        }
         if (e.jornada?.fechadaEm) e.jornada = { ...e.jornada, fechadaEm: null, fechamento: null };
         break;
       }
@@ -211,6 +219,36 @@ export function aplicarPendentes(estado: EstadoDoSetor, pendentes: readonly Pend
           totais: [],
         };
         e.lotesHoje += 1;
+        break;
+      }
+      case "pausa.iniciar": {
+        const d = item.dados;
+        const cat = e.config.pausas.find((c) => c.id === d.categoriaId);
+        const motivo = cat?.motivos.find((m) => m.id === d.motivoId) ?? null;
+        // Aviso respondido: retroativa à última atividade, como o servidor grava.
+        const desde =
+          d.origem === "aviso_respondido" ? (e.atividade.ultimaAtividadeEm ?? item.ocorridoEm) : item.ocorridoEm;
+        e.situacao = "pausado";
+        e.parada = {
+          tipo: "pausado",
+          id: d.pausaId,
+          categoria: cat?.nome ?? d.categoriaId,
+          motivo: motivo?.nome ?? null,
+          desde,
+          planejada: cat?.planejada ?? false,
+        };
+        break;
+      }
+      case "pausa.encerrar":
+      case "aviso.dispensar": {
+        if (item.tipo === "pausa.encerrar" && e.parada?.tipo === "pausado" && e.parada.id && e.parada.id !== item.dados.pausaId) {
+          break;
+        }
+        if (e.situacao === "pausado" || e.situacao === "parado_sem_motivo") {
+          e.situacao = e.totais.ultimoEm ? "rodando" : "sem_producao";
+          e.parada = null;
+        }
+        e.atividade = { ...e.atividade, ultimaAtividadeEm: item.ocorridoEm };
         break;
       }
       case "jornada.fechar": {

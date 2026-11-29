@@ -257,8 +257,8 @@ export function telaInjetora(estado: EstadoDoSetor, agora: Date, escolhidaSemLot
         az("Ciclos", formatarNumero(ciclosDia)),
         az("Área", formatarArea(areaDoDia(estado))),
         az("Tempo ativo", formatarDuracaoLonga(minutosAtivos(estado, agora))),
-        // Pausas ainda não existem (SCRUM-47).
-        az("Tempo parado", "0min"),
+        // Soma das pausas não planejadas de hoje, inclusive as "Sem motivo" (SCRUM-47 `temposDoDia`).
+        az("Tempo parado", formatarDuracaoLonga(estado.tempos?.paradoMin ?? 0)),
       ],
     },
     porMedida: medidasDaTela(estado).map((x) => ({

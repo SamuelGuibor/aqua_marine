@@ -38,6 +38,35 @@ const padrao = estadoDeExemplo({
   ultimos: ULTIMOS_DO_LOTE_1,
 });
 
+// Pausas (SCRUM-60 e 61, Tela-Injetora-TabletH-Pausa): o último toque às 15:24 e, às 15:36, 12 min sem contar
+// (limite 10): o aviso automático abre sozinho.
+const ULTIMOS_PARADA = [
+  registro(151, { tipo: "inj_boa2", medidaId: MEDIDA.m3, loteId: LOTE_1, ocorridoEm: hora("15:24") }),
+  registro(152, { tipo: "inj_boa2", medidaId: MEDIDA.m3, loteId: LOTE_1, ocorridoEm: hora("15:22:40") }),
+];
+
+const parada = estadoDeExemplo({
+  setorId: "inj",
+  agora: hora("15:36"),
+  situacao: "parado_sem_motivo",
+  primeiroEm: hora("07:22"),
+  lote: { id: LOTE_1, medidaId: MEDIDA.m3, sequencia: 1, abertoEm: hora("07:22"), linhas: LINHAS_DO_QUADRO },
+  ultimos: ULTIMOS_PARADA,
+});
+
+/** Pausa aberta desde 15:24 (o aviso respondido é retroativo ao último toque). */
+const pausado = (motivo: string) =>
+  estadoDeExemplo({
+    setorId: "inj",
+    agora: hora("15:36"),
+    situacao: "pausado",
+    primeiroEm: hora("07:22"),
+    lote: { id: LOTE_1, medidaId: MEDIDA.m3, sequencia: 1, abertoEm: hora("07:22"), linhas: LINHAS_DO_QUADRO },
+    ultimos: ULTIMOS_PARADA,
+    parada: { tipo: "pausado", id: idExemplo(950), categoria: "Manutenção", motivo, desde: hora("15:24"), planejada: false },
+    paradoMin: 12,
+  });
+
 export const injetora: Record<EstadoDe<"injetora">, VistaInjetoraDeExemploProps> = {
   padrao: { estado: padrao, ...FIXOS },
   // Tocar em 4 m com o lote de 3 m aberto (Tela-Injetora-TabletH-Lote).
@@ -163,4 +192,12 @@ export const injetora: Record<EstadoDe<"injetora">, VistaInjetoraDeExemploProps>
     horaFixa: "23:50",
     agoraFixo: hora("23:50"),
   },
+  // Aviso automático aberto, nada escolhido: "A Injetora está parada há 12 min", "Nada registrado desde 15:24".
+  pausa: { estado: parada, ...FIXOS },
+  // "Pausar" no cabeçalho: "Pausar a Injetora", "A pausa começa agora, às 15:36", pílula continua Rodando.
+  "pausa-manual": { estado: padrao, pausaManualInicial: true, ...FIXOS },
+  // Depois de "Registrar pausa" com Manutenção › Molde: faixa amarela, pílula e Retomar (SCRUM-61 CA1).
+  pausado: { estado: pausado("Molde"), ...FIXOS },
+  // Motivo longo: a pílula corta com reticências e não empurra Pausar/Histórico (SCRUM-61 CA6).
+  "pausado-longo": { estado: pausado("Resistência / aquecimento"), ...FIXOS },
 };

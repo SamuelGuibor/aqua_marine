@@ -24,7 +24,10 @@ export type FormaSobreposicao = "painel" | "caixa" | "folha" | { celular: FormaC
  */
 export type LarguraSobreposicao = 400 | 440 | 480 | 780 | 1040 | 1180;
 
-export type VeuSobreposicao = "painel" | "gaveta" | "folha" | "menu";
+export type VeuSobreposicao = "painel" | "gaveta" | "folha" | "menu" | "pausa";
+
+/** `atencao`: a caixa âmbar do aviso de parada (SCRUM-60), com borda de 2 px e o véu de .74. */
+export type TomSobreposicao = "padrao" | "atencao";
 
 export type SobreposicaoProps = {
   aberta: boolean;
@@ -47,6 +50,9 @@ export type SobreposicaoProps = {
   className?: string;
   /** Classe do corpo (padding, gap). */
   classeCorpo?: string;
+  tom?: TomSobreposicao;
+  /** Substitui o cabeçalho padrão (título + X). Recebe o id que o título deve ter (`aria-labelledby`). */
+  cabecalho?: (idTitulo: string) => ReactNode;
 };
 
 function formas(forma: FormaSobreposicao): { celular: FormaCelular; tablet: FormaLarga } {
@@ -68,7 +74,21 @@ const TABLET: Record<FormaLarga, string> = {
     "tablet:shadow-[-24px_0_48px_rgba(0,0,0,.45)]",
   caixa:
     "tablet:inset-0 tablet:m-auto tablet:h-fit tablet:max-h-[calc(100dvh-48px)] tablet:max-w-[calc(100vw-48px)] " +
-    "tablet:rounded-22 tablet:border tablet:border-borda-controle tablet:shadow-[0_24px_64px_rgba(0,0,0,.5)]",
+    "tablet:rounded-22",
+};
+
+/** Fundo, borda da caixa e divisórias por tom (classes por extenso para o Tailwind). */
+const TOM: Record<TomSobreposicao, { fundo: string; borda: string; divisor: string }> = {
+  padrao: {
+    fundo: "bg-nav",
+    borda: "tablet:border tablet:border-borda-controle tablet:shadow-[0_24px_64px_rgba(0,0,0,.5)]",
+    divisor: "border-borda-nav bg-nav",
+  },
+  atencao: {
+    fundo: "bg-atencao-folha",
+    borda: "tablet:border-2 tablet:border-atencao-borda-forte tablet:shadow-[0_24px_64px_theme(colors.veu.sombra-pausa)]",
+    divisor: "border-atencao-divisor bg-atencao-folha",
+  },
 };
 
 const LARGURA: Record<LarguraSobreposicao, string> = {
@@ -81,6 +101,7 @@ const LARGURA: Record<LarguraSobreposicao, string> = {
 };
 
 const VEU: Record<VeuSobreposicao, string> = {
+  pausa: "backdrop:bg-veu-pausa",
   painel: "backdrop:bg-veu-painel",
   gaveta: "backdrop:bg-veu-gaveta",
   folha: "backdrop:bg-veu-folha",
@@ -106,12 +127,15 @@ export function Sobreposicao({
   children,
   className,
   classeCorpo,
+  tom = "padrao",
+  cabecalho,
 }: SobreposicaoProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const quemAbriu = useRef<HTMLElement | null>(null);
   const idTitulo = useId();
   const f = formas(forma);
-  const corDoVeu = veu ?? (f.celular === "folha" ? "folha" : "painel");
+  const corDoVeu = veu ?? (tom === "atencao" ? "pausa" : f.celular === "folha" ? "folha" : "painel");
+  const cores = TOM[tom];
 
   useEffect(() => {
     const dialogo = ref.current;
@@ -171,9 +195,11 @@ export function Sobreposicao({
       onClick={tocarNoVeu}
       onKeyDown={prenderFoco}
       className={clsx(
-        "fixed m-0 max-h-none max-w-none overflow-hidden border-0 bg-nav p-0 text-texto",
+        "fixed m-0 max-h-none max-w-none overflow-hidden border-0 p-0 text-texto",
+        cores.fundo,
         CELULAR[f.celular],
         TABLET[f.tablet],
+        f.tablet === "caixa" && cores.borda,
         LARGURA[largura],
         VEU[corDoVeu],
         className,
@@ -181,6 +207,9 @@ export function Sobreposicao({
     >
       {aberta && (
         <div className={clsx("flex flex-col", f.celular === "folha" ? "max-h-[88dvh]" : "h-dvh", f.tablet === "caixa" ? "tablet:h-auto tablet:max-h-[calc(100dvh-48px)]" : "tablet:h-dvh")}>
+          {cabecalho ? (
+            cabecalho(idTitulo)
+          ) : (
           <header
             className={clsx(
               "flex flex-none items-center gap-2.5 border-b border-borda-nav",
@@ -223,13 +252,15 @@ export function Sobreposicao({
               </button>
             )}
           </header>
+          )}
           <div className={clsx("min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 tablet:px-5 tablet:pb-6 tablet:pt-[18px]", classeCorpo)}>
             {children}
           </div>
           {rodape && (
             <footer
               className={clsx(
-                "flex flex-none items-center justify-end gap-2.5 border-t border-borda-nav bg-nav px-4 pb-4 pt-3 tablet:px-5 tablet:py-3.5",
+                "flex flex-none items-center justify-end gap-2.5 border-t px-4 pb-4 pt-3 tablet:px-5 tablet:py-3.5",
+                cores.divisor,
                 "[&>*]:min-w-0 [&>*]:flex-1 tablet:[&>*]:flex-none",
               )}
             >
