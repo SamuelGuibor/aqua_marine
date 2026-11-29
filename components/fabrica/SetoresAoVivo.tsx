@@ -60,20 +60,17 @@ export function SetoresAoVivo({ inicial }: { inicial: ResumoAgora | null }) {
   const { dados, erro, carregando } = useAoVivo<ResumoAgora>("/api/agora", 5_000, inicial);
   const resumo = dados ?? inicial;
 
-  // Diferença entre o relógio do servidor e o do aparelho, medida a cada resposta.
-  const [desvio, setDesvio] = useState(0);
-  const [agora, setAgora] = useState(() => (resumo ? new Date(resumo.atualizadoEm).getTime() : 0));
+  // Os minutos andam sozinhos: a hora do servidor da última resposta mais o tempo passado no aparelho desde
+  // que ela chegou (a cada 15 s basta: a tela mostra minutos inteiros).
+  const base = resumo?.atualizadoEm ?? null;
+  const [passado, setPassado] = useState<{ base: string | null; ms: number }>({ base: null, ms: 0 });
   useEffect(() => {
-    if (!resumo) return;
-    const d = new Date(resumo.atualizadoEm).getTime() - Date.now();
-    setDesvio(d);
-    setAgora(Date.now() + d);
-  }, [resumo]);
-  // Os minutos andam sozinhos (a cada 15 s basta: a tela mostra minutos inteiros).
-  useEffect(() => {
-    const t = setInterval(() => setAgora(Date.now() + desvio), 15_000);
+    if (!base) return;
+    const chegou = Date.now();
+    const t = setInterval(() => setPassado({ base, ms: Date.now() - chegou }), 15_000);
     return () => clearInterval(t);
-  }, [desvio]);
+  }, [base]);
+  const agora = base ? new Date(base).getTime() + (passado.base === base ? passado.ms : 0) : 0;
 
   if (!resumo) {
     return <VistaSetores estado={carregando ? "carregando" : "erro"} setores={SEM_LEITURA} />;

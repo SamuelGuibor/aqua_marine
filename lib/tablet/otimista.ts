@@ -194,6 +194,13 @@ export function aplicarPendentes(estado: EstadoDoSetor, pendentes: readonly Pend
       }
       case "lote.fechar": {
         if (!e.lote || e.lote.id !== item.dados.loteId) break;
+        e.loteAnterior = {
+          id: e.lote.id,
+          medidaId: e.lote.medidaId,
+          sequencia: e.lote.sequencia,
+          fechadoEm: item.ocorridoEm,
+          motivo: e.lote.medidaId === item.dados.novaMedidaId ? "manual" : "troca_medida",
+        };
         e.lote = {
           id: item.dados.novoLoteId,
           dia: e.dia,
@@ -202,8 +209,7 @@ export function aplicarPendentes(estado: EstadoDoSetor, pendentes: readonly Pend
           abertoEm: item.ocorridoEm,
           totais: [],
         };
-        const comLotes = e as EstadoDoSetor & { lotesHoje?: number };
-        if (typeof comLotes.lotesHoje === "number") comLotes.lotesHoje += 1;
+        e.lotesHoje += 1;
         break;
       }
       case "jornada.fechar": {

@@ -5,6 +5,7 @@
 // Não confere o tablet: quem chama (a rota `/api/tablet/estado`) é que confere.
 //
 // `montarEstado` é pura (recebe as linhas lidas e o "agora"); `lerDadosDoSetor` lê o banco.
+import { cache } from "react";
 import { type AnyColumn, and, count, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { dbLeitura } from "../db/cliente";
@@ -670,3 +671,9 @@ export async function estadoDoSetor(
 ): Promise<EstadoDoSetor> {
   return (await estadoDoSetorSeMudou(setorId, null, opcoes)) as EstadoDoSetor;
 }
+
+/**
+ * O estado do setor lido uma vez por requisição: a casca (pílula da barra) e o miolo da tela pedem o mesmo.
+ * Só de Server Component (`cache` do React vale dentro de uma renderização).
+ */
+export const estadoDoSetorDaRequisicao = cache((setorId: SetorId) => estadoDoSetor(setorId));
