@@ -264,6 +264,28 @@ export const TELAS = {
     naoRola: [],
     excecoesDeToque: [],
   },
+  // [tela: rh-pausas]
+  // RH · Pausas (SCRUM-77, 78, 79), quadros RH2-Pausas-*. A página rola em todas as janelas; os painéis
+  // (Classificar, Motivos e regras) rolam por dentro.
+  "rh-pausas": {
+    estados: [
+      "padrao",
+      "ontem",
+      "mes",
+      "montagem",
+      "ontem-montagem",
+      "motivo-manutencao",
+      "vazio",
+      "dica",
+      "folha",
+      "parado-sem-motivo",
+      "carregando",
+      "erro",
+      "limite",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
