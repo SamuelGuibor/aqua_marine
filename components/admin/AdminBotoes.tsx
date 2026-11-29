@@ -143,6 +143,8 @@ export function AdminBotoes({ painel, acoes, inicial, semAtualizar, aoMudar }: A
       mudar({ confirmacao: null });
       return;
     }
+    // Com a chave de agora: o "Reativar" não passa pela confirmação, e o erro não pode se perder.
+    const falhou = (erro: ErroBotao) => setLocal({ ...atual, erro });
     iniciar(async () => {
       try {
         const r =
@@ -152,7 +154,7 @@ export function AdminBotoes({ painel, acoes, inicial, semAtualizar, aoMudar }: A
               ? await acoes.desativar(botao.id)
               : await acoes.reativar(botao.id);
         if (!r.ok) {
-          setLocal((l) => ({ ...l, erro: r.erro }));
+          falhou(r.erro);
           return;
         }
         setLocal((l) => ({ ...l, confirmacao: null, erro: null, copiado: false }));
@@ -166,7 +168,7 @@ export function AdminBotoes({ painel, acoes, inicial, semAtualizar, aoMudar }: A
         }
         aoMudar?.();
       } catch {
-        setLocal((l) => ({ ...l, erro: "falha" }));
+        falhou("falha");
       }
     });
   }
