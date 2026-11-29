@@ -34,3 +34,6 @@ export const TAG_CONFIG_MEDIDAS = "config:medidas";
 
 /** `op:<id>`: uma OP (SCRUM-75/76). */
 export const tagDaOP = (id: string) => `op:${id}`;
+
+/** Cadastro que muda a mesa: o botão ligado a ela (Admin › Botões ESP32, SCRUM-89). */
+export const TAG_CONFIG_MESAS = "config:mesas";

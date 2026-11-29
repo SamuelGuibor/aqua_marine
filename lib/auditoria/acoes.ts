@@ -40,6 +40,12 @@ export const ACOES = [
   // SCRUM-75 (Editar e cancelar OP).
   "op.editada",
   "op.cancelada",
+  // SCRUM-89 (Admin › Botões ESP32).
+  "botao.criado",
+  "botao.editado",
+  "botao.token_gerado",
+  "botao.desativado",
+  "botao.reativado",
 ] as const;
 
 export type Acao = (typeof ACOES)[number];
