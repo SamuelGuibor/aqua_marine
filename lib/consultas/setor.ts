@@ -6,7 +6,7 @@
 //
 // `montarEstado` é pura (recebe as linhas lidas e o "agora"); `lerDadosDoSetor` lê o banco.
 import { cache } from "react";
-import { type AnyColumn, and, count, desc, eq, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { dbLeitura } from "../db/cliente";
 import {
@@ -21,6 +21,7 @@ import {
   pausa,
   pausaCategoria,
   pausaMotivo,
+  pulsoEsp32,
   registroProducao,
   setor,
   setorConfig,
@@ -227,9 +228,12 @@ export type MesaDoSetor = {
   quantidade: number;
   /** Placas montadas hoje nesta mesa pela operadora atual. */
   quantidadeOperadora: number;
-  /** Último `mon_placa` de natureza `toque` de hoje na mesa (ISO); `null` sem toque hoje ("último pulso"). */
+  /**
+   * "Último pulso" da mesa hoje (ISO): o último `mon_placa` de natureza `toque` (tablet ou botão) ou o último
+   * pulso guardado como "mesa pendente" (SCRUM-88); `null` sem nenhum dos dois.
+   */
   ultimoEm: string | null;
-  /** A mesa tem `botao_esp32` ativo vinculado (hoje, nenhuma). */
+  /** A mesa tem `botao_esp32` ativo vinculado. */
   temBotao: boolean;
   /** `botao_esp32.porta` do botão ativo da mesa; `null` sem botão (ou botão sem porta). */
   botaoPorta: number | null;
@@ -513,9 +517,12 @@ async function lerEstoque(db: Leitor): Promise<NonNullable<DadosDoSetor["estoque
   };
 }
 
-/** Mesas ativas com o último toque de hoje e o botão (só Montagem). */
+/** Mesas ativas com o último toque (ou pulso pendente) de hoje e o botão (só Montagem). */
 async function lerMesas(dia: string, db: Leitor): Promise<NonNullable<DadosDoSetor["mesas"]>> {
-  const [mesas, ultimos, botoes] = await Promise.all([
+  // O dia civil de São Paulo (sem horário de verão), em instantes, para usar o índice (mesa_id, ocorrido_em).
+  const desde = new Date(`${dia}T00:00:00-03:00`);
+  const ate = new Date(desde.getTime() + 24 * 60 * 60_000);
+  const [mesas, ultimos, botoes, pendentes] = await Promise.all([
     db
       .select({
         id: mesa.id,
@@ -545,12 +552,26 @@ async function lerMesas(dia: string, db: Leitor): Promise<NonNullable<DadosDoSet
       .select({ mesaId: botaoEsp32.mesaId, porta: botaoEsp32.porta })
       .from(botaoEsp32)
       .where(and(eq(botaoEsp32.ativo, true), isNotNull(botaoEsp32.mesaId))),
+    db
+      .select({ mesaId: pulsoEsp32.mesaId, em: max(pulsoEsp32.ocorridoEm) })
+      .from(pulsoEsp32)
+      .where(
+        and(
+          eq(pulsoEsp32.resultado, "mesa_pendente"),
+          gte(pulsoEsp32.ocorridoEm, desde),
+          lt(pulsoEsp32.ocorridoEm, ate),
+          isNotNull(pulsoEsp32.mesaId),
+        ),
+      )
+      .groupBy(pulsoEsp32.mesaId),
   ]);
   return mesas.map((m) => {
     const botao = botoes.find((b) => b.mesaId === m.id);
+    const toque = quando(ultimos.find((u) => u.mesaId === m.id)?.em ?? null);
+    const pendente = quando(pendentes.find((u) => u.mesaId === m.id)?.em ?? null);
     return {
       ...m,
-      ultimoEm: quando(ultimos.find((u) => u.mesaId === m.id)?.em ?? null),
+      ultimoEm: pendente && (!toque || pendente > toque) ? pendente : toque,
       temBotao: Boolean(botao),
       botaoPorta: botao?.porta ?? null,
     };

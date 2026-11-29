@@ -21,6 +21,8 @@ describe("useAoVivo · regras", () => {
     expect(proximoIntervalo(5_000, SEM_MUDANCA_ATE_RECUAR_MS - 1)).toBe(5_000);
     expect(proximoIntervalo(5_000, SEM_MUDANCA_ATE_RECUAR_MS)).toBe(RECUO_MS);
     expect(proximoIntervalo(2_000, 10 * 60_000)).toBe(30_000);
+    // A tela que pede para manter o intervalo (Montagem com botão ESP32, SCRUM-88) não recua.
+    expect(proximoIntervalo(2_000, 10 * 60_000, true)).toBe(2_000);
     // Tela mais lenta que o recuo não acelera.
     expect(proximoIntervalo(60_000, 10 * 60_000)).toBe(60_000);
   });
