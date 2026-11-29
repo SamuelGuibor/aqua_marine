@@ -20,3 +20,11 @@ export const tagPausas = (dia: string) => `pausas:${dia}`;
 
 /** Catálogo de categorias e motivos de pausa (SCRUM-79 invalida quando o RH edita). */
 export const TAG_CONFIG_PAUSAS = "config:pausas";
+
+/**
+ * Como invalidar cada tag (`revalidateTag(tag, perfilDaInvalidacao(tag))`). Dia e mês de produção: `{ expire: 0 }`,
+ * a próxima leitura já busca de novo (histórico, SCRUM-62 CA8: o registro atrasado aparece na hora). O resto: `max`
+ * (serve o dado anterior enquanto busca o novo).
+ */
+export const perfilDaInvalidacao = (tag: string): "max" | { expire: number } =>
+  tag.startsWith("dia:") || tag.startsWith("mes:") ? { expire: 0 } : "max";

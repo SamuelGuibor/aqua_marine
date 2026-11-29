@@ -214,3 +214,12 @@ describe("Teste & Embalagem com os dados do protótipo", () => {
     expect(h.dias[0].teste!.doDia).toMatchObject({ embaladas: 18, pacotes: 2, areaM2: 27 });
   });
 });
+
+describe("invalidação das tags do dia (SCRUM-62 CA8)", () => {
+  it("dia e mês de produção expiram na hora; o resto serve o anterior enquanto busca", async () => {
+    const { perfilDaInvalidacao } = await import("../cache/tags");
+    expect(perfilDaInvalidacao("dia:inj:2026-11-06")).toEqual({ expire: 0 });
+    expect(perfilDaInvalidacao("mes:inj:2026-11")).toEqual({ expire: 0 });
+    expect(perfilDaInvalidacao("estoque")).toBe("max");
+  });
+});

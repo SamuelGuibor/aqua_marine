@@ -6,6 +6,7 @@ import { revalidateTag } from "next/cache";
 import { connection } from "next/server";
 
 import { tokenDoAparelho } from "@/lib/auth/acesso";
+import { perfilDaInvalidacao } from "@/lib/cache/tags";
 import { comPool } from "@/lib/db/cliente";
 import { type Banco, sincronizar } from "@/lib/dominio/aplicar-operacao";
 
@@ -25,6 +26,6 @@ export async function POST(req: Request) {
   const saida = await comPool((banco) => sincronizar(banco as Banco, { token, corpo }));
 
   // Só dia anterior a hoje (ou dia que fechou) está em cache; "hoje" é sempre lido ao vivo.
-  for (const tag of saida.invalidar) revalidateTag(tag, "max");
+  for (const tag of saida.invalidar) revalidateTag(tag, perfilDaInvalidacao(tag));
   return Response.json(saida.corpo, { status: saida.status, headers: SEM_CACHE });
 }
