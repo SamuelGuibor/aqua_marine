@@ -323,6 +323,8 @@ export const TELAS = {
       "carregando",
       "erro",
       "mes-cheio",
+      "dia-0911",
+      "origem-adm",
     ],
     naoRola: [],
     excecoesDeToque: [],

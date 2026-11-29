@@ -5,11 +5,20 @@ import { useState } from "react";
 
 import { Botao, Esqueleto, EstadoErro } from "@/components/base";
 import { CabecalhoDesempenho } from "@/components/rh/desempenho/CabecalhoDesempenho";
+import { PorDia, Registros } from "@/components/rh/desempenho/Dias";
 import type { FiltrosDesempenho } from "@/components/rh/desempenho/filtros";
 import { numerosDoTopo, type IdNumeroDesempenho } from "@/components/rh/desempenho/textos";
 import { MetasDoMesBloco, NumerosDoPeriodo } from "@/components/rh/desempenho/Topo";
 import { abrirPainelRH } from "@/components/rh/NavegacaoRH";
-import { type Desempenho, nomeDoMes, type PeriodoDesempenho, temGrade, tituloDoDesempenho } from "@/lib/dominio/desempenho";
+import {
+  chaveDoRegistro,
+  type Desempenho,
+  lerChaveDoRegistro,
+  nomeDoMes,
+  type PeriodoDesempenho,
+  temGrade,
+  tituloDoDesempenho,
+} from "@/lib/dominio/desempenho";
 
 // RH · Desempenho (SCRUM-70 a 73), quadros RH2-Desempenho-*. Vista: recebe o resultado do período (SCRUM-69) e os
 // filtros (a página liga à URL; a galeria, a um estado local). Os filtros só esmaecem: o resultado já vem quebrado.
@@ -25,6 +34,9 @@ export type VistaDesempenhoProps = {
   filtros: FiltrosDesempenho;
   aoMudar: (m: Partial<FiltrosDesempenho>) => void;
   aoTentarDeNovo?: () => void;
+  /** Registro aberto (`inj-0911`, o `?registro=` da URL) e quem o abre (SCRUM-71/73). */
+  registro?: string | null;
+  aoAbrirRegistro?: (chave: string) => void;
   /** Galeria: folha, caixa e dica começam abertas. */
   folhaInicial?: boolean;
   maisInicial?: boolean;
@@ -95,6 +107,8 @@ export function VistaDesempenho({
   filtros,
   aoMudar,
   aoTentarDeNovo,
+  registro = null,
+  aoAbrirRegistro,
   folhaInicial = false,
   maisInicial = false,
   dicaInicial = null,
@@ -174,6 +188,7 @@ export function VistaDesempenho({
       </>
     );
   }
+  const aberto = lerChaveDoRegistro(registro, d.dias, hoje);
   if (d.semDados) {
     return (
       <>
@@ -192,6 +207,18 @@ export function VistaDesempenho({
       {cabecalho}
       <NumerosDoPeriodo className={ORDEM.numeros} numeros={numerosDoTopo(d, filtros.medida)} dica={dica} aoMudarDica={setDica} />
       <MetasDoMesBloco className={ORDEM.metas} metas={d.metas} setorFiltrado={filtros.setor} aoAbrirMetas={() => abrirPainelRH("metas")} />
+      <div className={clsx("grid min-w-0 grid-cols-1 gap-[18px] tablet:gap-[22px] pc:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", ORDEM.resto)}>
+        <PorDia dados={d} dia={filtros.dia} aoMudarDia={(dia) => aoMudar({ dia })} />
+      </div>
+      <Registros
+        className={ORDEM.resto}
+        dados={d}
+        setor={filtros.setor}
+        medida={filtros.medida}
+        origem={filtros.origem}
+        aberta={aberto ? `${aberto.setor}:${aberto.dia}` : null}
+        aoAbrir={(s, dia) => aoAbrirRegistro?.(chaveDoRegistro(s, dia))}
+      />
     </>
   );
 }

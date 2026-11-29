@@ -37,4 +37,7 @@ export const rhDesempenho: Record<EstadoDe<"rh-desempenho">, GaleriaDesempenhoPr
   carregando: base({ estado: "carregando", porPeriodo: {} }),
   erro: base({ estado: "erro", porPeriodo: {} }),
   "mes-cheio": base({ hoje: "2026-11-28", porPeriodo: { mes: cheio } }),
+  // SCRUM-71: dia tocado no gráfico e filtro de origem na matriz.
+  "dia-0911": base({ filtros: { dia: "2026-11-09" } }),
+  "origem-adm": base({ filtros: { origem: "Lançado pela Administração", medida: 3 } }),
 };

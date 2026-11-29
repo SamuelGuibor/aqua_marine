@@ -11,14 +11,15 @@ import { VistaDesempenho, type VistaDesempenhoProps } from "./VistaDesempenho";
 // Galeria do RH · Desempenho (SCRUM-70 a 73): a vista dentro da casca do RH, com os filtros num estado local (a
 // página de verdade os liga à URL) e o resultado de cada período já montado com os dias de exemplo.
 
-export type GaleriaDesempenhoProps = Omit<VistaDesempenhoProps, "dados" | "filtros" | "aoMudar" | "periodo"> & {
+export type GaleriaDesempenhoProps = Omit<VistaDesempenhoProps, "dados" | "filtros" | "aoMudar" | "periodo" | "aoAbrirRegistro"> & {
   porPeriodo: Partial<Record<PeriodoComGrade, Desempenho | null>>;
   filtros?: Partial<FiltrosDesempenho>;
   relogioFixo: string;
 };
 
-export function GaleriaDesempenho({ porPeriodo, filtros: iniciais, relogioFixo, ...resto }: GaleriaDesempenhoProps) {
+export function GaleriaDesempenho({ porPeriodo, filtros: iniciais, relogioFixo, registro: registroInicial = null, ...resto }: GaleriaDesempenhoProps) {
   const [filtros, setFiltros] = useState<FiltrosDesempenho>({ ...FILTROS_PADRAO, ...iniciais });
+  const [registro, setRegistro] = useState<string | null>(registroInicial);
   const dados = filtros.periodo === "7d" || filtros.periodo === "mes" ? (porPeriodo[filtros.periodo] ?? null) : null;
   return (
     <CascaRH abaAtiva="desempenho" relogioFixo={relogioFixo}>
@@ -27,6 +28,8 @@ export function GaleriaDesempenho({ porPeriodo, filtros: iniciais, relogioFixo, 
         periodo={filtros.periodo}
         dados={dados}
         filtros={filtros}
+        registro={registro}
+        aoAbrirRegistro={setRegistro}
         aoMudar={(m) => setFiltros((f) => ({ ...f, ...m, ...(m.periodo && m.periodo !== f.periodo ? { dia: null } : {}) }))}
       />
     </CascaRH>

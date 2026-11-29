@@ -59,6 +59,10 @@ export type MatrizDiaSetorProps = {
   selecionada?: string | null;
   /** Setores esmaecidos pelo filtro (ids). */
   esmaecidos?: string[];
+  /** Células esmaecidas pelo filtro (chaves `${setor}:${dia}`), além dos setores. */
+  esmaecidas?: string[];
+  /** Como a origem RH é lida no `aria-label` (padrão "lançado pelo RH"; Desempenho: "lançado pela Administração"). */
+  textoOrigemRh?: string;
   aoAbrir?: (setor: string, dia: string) => void;
   className?: string;
 };
@@ -94,6 +98,8 @@ export function MatrizDiaSetor({
   unidade,
   selecionada,
   esmaecidos = [],
+  esmaecidas = [],
+  textoOrigemRh,
   aoAbrir,
   className,
 }: MatrizDiaSetorProps) {
@@ -105,7 +111,7 @@ export function MatrizDiaSetor({
     if (c.pctMeta !== null && c.pctMeta !== undefined) {
       partes.push(`${formatarPct(c.pctMeta, 0)} da meta${c.pctMeta >= 100 ? "" : ", abaixo"}`);
     }
-    if (c.origem) partes.push(ORIGEM[c.origem].texto);
+    if (c.origem) partes.push(c.origem === "rh" && textoOrigemRh ? textoOrigemRh : ORIGEM[c.origem].texto);
     return `${s.nome}, ${quando}: ${partes.join(", ")}. Abrir registro.`;
   }
 
@@ -125,7 +131,7 @@ export function MatrizDiaSetor({
           "hover:border-acao-selecao tablet:min-h-[72px] tablet:px-3 tablet:py-2.5",
           "aria-pressed:border-acao-selecao aria-pressed:shadow-[0_0_0_2px_theme(colors.acao.selecao)]",
           TOM[tom],
-          esmaecidos.includes(s.id) && "opacity-30",
+          (esmaecidos.includes(s.id) || esmaecidas.includes(chave)) && "opacity-30",
         )}
       >
         {c ? (
@@ -213,7 +219,7 @@ export function MatrizDiaSetor({
 }
 
 /** Legenda da matriz: na meta, abaixo, sem dados, tablet, RH. */
-export function LegendaMatriz({ className }: { className?: string }) {
+export function LegendaMatriz({ className, nomeRh = "RH" }: { className?: string; nomeRh?: string }) {
   return (
     <span className={clsx("flex flex-wrap items-center gap-x-4 gap-y-1.5 text-14 text-texto-apoio", className)}>
       <span className="inline-flex items-center gap-1.5">
@@ -234,7 +240,7 @@ export function LegendaMatriz({ className }: { className?: string }) {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Icone nome="escudo" tamanho={16} />
-        RH
+        {nomeRh}
       </span>
     </span>
   );
