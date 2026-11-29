@@ -5,8 +5,11 @@ import Link from "next/link";
 
 import { Botao } from "@/components/base";
 import { EFEITO_TOQUE } from "@/components/base/estilos";
-import { CabecalhoOperador, type CabecalhoOperadorProps } from "@/components/casca/CabecalhoOperador";
+import type { CabecalhoOperadorProps } from "@/components/casca/CabecalhoOperador";
 import { MioloOperador } from "@/components/casca/CascaOperador";
+import { ProvedorModoSetor } from "@/components/casca/ModoSetor";
+import { SetorComPausa } from "@/components/pausa/SetorComPausa";
+import type { NovoItem } from "@/hooks/useSetorAoVivo";
 import { estiloDoSetor } from "@/components/casca/cores";
 import { FecharDia } from "@/components/fabrica/FecharDia";
 import { AnelMeta } from "@/components/graficos/AnelMeta";
@@ -42,31 +45,50 @@ export type MioloMontagemProps = {
 };
 
 export type VistaMontagemProps = MioloMontagemProps &
-  Pick<CabecalhoOperadorProps, "situacao" | "textoSituacao" | "dataFixa" | "horaFixa">;
+  Pick<CabecalhoOperadorProps, "situacao" | "textoSituacao" | "dataFixa" | "horaFixa"> & {
+    /** Pausar, Retomar e o aviso de parada (galeria: estado local). */
+    enviarPausa?: (novo: NovoItem) => unknown;
+    /** Galeria: abre com o aviso de pausa manual. */
+    pausaManualInicial?: boolean;
+  };
 
 /** O que a galeria guarda por estado (as ações a galeria monta). */
-export type ExemploMontagem = Omit<VistaMontagemProps, "aoTocar" | "aoFecharDia" | "rejeicao" | "agora">;
+export type ExemploMontagem = Omit<VistaMontagemProps, "aoTocar" | "aoFecharDia" | "rejeicao" | "agora" | "enviarPausa">;
 
 export const HREF_MESAS = "/fabrica/montagem/mesas";
 
-/** A tela inteira com a barra do setor (galeria). */
-export function VistaMontagem({ situacao, textoSituacao, dataFixa, horaFixa, ...miolo }: VistaMontagemProps) {
+/** A tela inteira com a barra do setor (galeria). A hora fica parada na do estado de exemplo. */
+export function VistaMontagem({
+  textoSituacao,
+  dataFixa,
+  horaFixa,
+  enviarPausa = semAcao,
+  pausaManualInicial,
+  ...miolo
+}: VistaMontagemProps) {
   const leitura = Boolean(miolo.somenteLeitura);
   return (
     <div className="casca-cabe casca-operador bg-fundo text-texto" style={estiloDoSetor("mon")}>
-      <CabecalhoOperador
-        setor="mon"
-        situacao={situacao}
-        textoSituacao={textoSituacao}
-        somenteLeitura={leitura}
-        hrefHistorico="/fabrica/montagem/historico"
-        aoPausar={semAcao}
-        dataFixa={dataFixa}
-        horaFixa={horaFixa}
-      />
-      <MioloOperador somenteLeitura={leitura}>
-        <MioloMontagem {...miolo} />
-      </MioloOperador>
+      <ProvedorModoSetor valor={{ setor: "mon", somenteLeitura: leitura }}>
+        <SetorComPausa
+          estado={miolo.estado}
+          enviar={enviarPausa}
+          agoraFixo={miolo.estado.atualizadoEm}
+          manualInicial={pausaManualInicial}
+          barra={{
+            setor: "mon",
+            textoSituacao,
+            somenteLeitura: leitura,
+            hrefHistorico: "/fabrica/montagem/historico",
+            dataFixa,
+            horaFixa,
+          }}
+        >
+          <MioloOperador somenteLeitura={leitura}>
+            <MioloMontagem {...miolo} />
+          </MioloOperador>
+        </SetorComPausa>
+      </ProvedorModoSetor>
     </div>
   );
 }
@@ -88,7 +110,7 @@ export function MioloMontagem({
   const pilula = textoDaPilula(estado.mesas ?? []);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 tablet:gap-4 posto:flex-row">
+    <div className="miolo-montagem flex min-h-0 min-w-0 flex-1 flex-col gap-3 tablet:gap-4 posto:flex-row">
       <PainelHoje
         estado={estado}
         resumo={resumo}
@@ -97,7 +119,7 @@ export function MioloMontagem({
         confirmandoZeroInicial={confirmandoZeroInicial}
       />
 
-      <section aria-label="Operadoras" className="flex min-w-0 flex-1 flex-col gap-3">
+      <section aria-label="Operadoras" className="raias-montagem flex min-w-0 flex-1 flex-col gap-3">
         {raias.length > 0 ? (
           raias.map((raia) => (
             <Raia key={raia.operadoraId} raia={raia} somenteLeitura={somenteLeitura} aoTocar={aoTocar} />
@@ -236,7 +258,7 @@ function Raia({
     <article
       aria-label={nome}
       className={clsx(
-        "grid items-center gap-3 rounded-22 border border-borda bg-cartao p-3.5 tablet:px-4",
+        "raia-montagem grid items-center gap-3 rounded-22 border border-borda bg-cartao p-3.5 tablet:px-4",
         "[grid-template-areas:'who_tot'_'mesas_mesas'] [grid-template-columns:minmax(0,1fr)_auto]",
         "largo:gap-[18px] largo:px-5 largo:[grid-template-areas:'who_mesas_tot'] largo:[grid-template-columns:190px_minmax(0,1fr)_168px]",
         // flex-[1_0_auto]: as raias esticam até o pé, mas nunca ficam menores que o conteúdo (uma operadora em

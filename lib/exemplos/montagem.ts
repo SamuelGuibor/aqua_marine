@@ -2,6 +2,7 @@
 // Helena mesa 1 de 2 m = 31 e mesa 2 de 3 m = 21; Maiara mesa 3 de 3 m = 44; Maria mesa 4 de 3 m = 31; mesas 5 e 6
 // sem configuração; meta 270 → total 127, 47%, faltam 143, área 175 m², ritmo 54/h, bate a meta 12:00.
 // O dia começa às 07:00 e "agora" é 09:21 (Terça, 10/11): 2h21 de produção. `estadoDeExemplo` também serve às Mesas.
+import { catalogoDeExemplo } from "./pausas";
 import type { ExemploMontagem } from "@/components/vistas/VistaMontagem";
 import type { EstadoDoSetor, MesaDoSetor, ProducaoDaMontagem } from "@/lib/consultas/setor";
 import type { EstadoDe } from "@/lib/telas/registro";
@@ -109,6 +110,12 @@ export function estadoDeExemplo({
     atualizadoEm: hora(agora),
     situacao: fechadoAs ? "fechado" : total > 0 ? "rodando" : "sem_producao",
     parada: null,
+    atividade: {
+      ultimoRegistroEm: pulsos.at(-1) ?? null,
+      ultimaAtividadeEm: pulsos.at(-1) ?? null,
+      minutosLimite: 15,
+    },
+    tempos: total > 0 ? { refeicaoMin: 0, paradoMin: 0, ativoMin: 0 } : null,
     config: {
       setorId: "mon",
       meta,
@@ -117,6 +124,7 @@ export function estadoDeExemplo({
       inicioJornada: null,
       fechamentoAutomatico: null,
       medidas: MEDIDAS,
+      pausas: catalogoDeExemplo("mon"),
     },
     jornada:
       total > 0
@@ -167,6 +175,28 @@ const BARRA = {
   dataFixa: "Terça, 10/11",
   horaFixa: "09:21",
 } as const;
+
+// Pausas (SCRUM-60 e 61, Tela-Montagem-TabletH-Pausa): o último pulso às 09:03 e, às 09:21, 18 min sem contar
+// (limite 15): o aviso automático abre sozinho.
+const MESAS_PARADAS: readonly MesaDeExemplo[] = MESAS_DO_QUADRO.map((m) =>
+  m.pulso ? { ...m, pulso: m.numero === 1 ? "09:03:00" : "08:58:12" } : m,
+);
+
+function pausadaDesde0903(): EstadoDoSetor {
+  const e = estadoDeExemplo({ mesas: MESAS_PARADAS });
+  return {
+    ...e,
+    situacao: "pausado",
+    parada: {
+      tipo: "pausado",
+      id: "00000000-0000-4000-a000-000000000950",
+      categoria: "Falta de material",
+      motivo: "Placas da Injetora",
+      desde: hora("09:03"),
+      planejada: false,
+    },
+  };
+}
 
 export const montagem: Record<EstadoDe<"montagem">, ExemploMontagem> = {
   padrao: { ...BARRA, estado: estadoDeExemplo({ mesas: MESAS_DO_QUADRO }) },
@@ -240,4 +270,8 @@ export const montagem: Record<EstadoDe<"montagem">, ExemploMontagem> = {
   },
   // Senha de RH/Admin sem tablet da Montagem: números à vista; +1, −1 e Fechar dia desabilitados.
   "so-leitura": { ...BARRA, somenteLeitura: true, estado: estadoDeExemplo({ mesas: MESAS_DO_QUADRO }) },
+  // Aviso automático aberto: "A Montagem está parada há 18 min", "Nada registrado desde 09:03".
+  pausa: { ...BARRA, estado: estadoDeExemplo({ mesas: MESAS_PARADAS }) },
+  // Pausado em Falta de material › Placas da Injetora desde 09:03: faixa amarela e Retomar, até 3 raias sem rolar.
+  pausado: { ...BARRA, estado: pausadaDesde0903() },
 };

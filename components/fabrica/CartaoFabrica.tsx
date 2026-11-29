@@ -43,6 +43,7 @@ export function CartaoFabrica({ rotulo, titulo, setor, acao, children }: CartaoF
   return (
     <section
       aria-label={rotulo}
+      data-cartao-fabrica=""
       className="flex min-h-0 min-w-0 flex-col gap-3.5 rounded-18 border border-borda bg-cartao p-4"
     >
       {/* flex-wrap: uma ação larga (a confirmação "Fechar o dia com zero?") desce para a linha de baixo. */}
@@ -126,7 +127,8 @@ export function AzulejosDaTela({ itens, tipo }: { itens: readonly ItemAzulejo[];
   return (
     <GradeAzulejos
       colunas={tipo === "lote" ? { base: 2, largo: 3 } : { base: 2, largo: 3, posto: 4 }}
-      className="auto-rows-[56px] tablet:flex-1 tablet:auto-rows-[minmax(56px,1fr)] posto:auto-rows-[minmax(52px,1fr)]"
+      // `azulejos-da-tela`: com a faixa de pausado aberta o mínimo das linhas desce (app/globals.css, SCRUM-61).
+      className="azulejos-da-tela auto-rows-[56px] tablet:flex-1 tablet:auto-rows-[minmax(56px,1fr)] posto:auto-rows-[minmax(52px,1fr)]"
     >
       {itens.map((i) => (
         <Azulejo key={i.rotulo} rotulo={i.rotulo} valor={i.valor} tom={i.tom} className="!py-0" />

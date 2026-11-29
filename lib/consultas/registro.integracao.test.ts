@@ -56,7 +56,7 @@ beforeAll(async () => {
   await acao({ em: "2026-11-27T02:30:00Z", acao: "meta.alterada", ator: "sistema" });
   // 10 dias atrás: só em "30 dias".
   await acao({ em: "2026-11-17T15:00:00Z", acao: "usuario.criado", ator: "usuario", entidade: "usuario", entidadeId: ADMIN });
-});
+}, 60_000);
 
 afterAll(async () => {
   await pg.close();

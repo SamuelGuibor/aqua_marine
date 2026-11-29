@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+import { ContextoAvisoDeToque } from "@/components/pausa/contexto";
 
 import type { EstadoDoSetor } from "@/lib/consultas/setor";
 import type { SetorId } from "@/lib/dominio/tablets";
@@ -20,7 +22,10 @@ export type NovoItem =
   | { tipo: "registro"; dados: Extract<ItemFila, { tipo: "registro" }>["dados"]; placas?: number }
   | { tipo: "registro.desfazer"; dados: Extract<ItemFila, { tipo: "registro.desfazer" }>["dados"] }
   | { tipo: "lote.fechar"; dados: Extract<ItemFila, { tipo: "lote.fechar" }>["dados"] }
-  | { tipo: "jornada.fechar"; dados: Extract<ItemFila, { tipo: "jornada.fechar" }>["dados"] };
+  | { tipo: "jornada.fechar"; dados: Extract<ItemFila, { tipo: "jornada.fechar" }>["dados"] }
+  | { tipo: "pausa.iniciar"; dados: Extract<ItemFila, { tipo: "pausa.iniciar" }>["dados"] }
+  | { tipo: "pausa.encerrar"; dados: Extract<ItemFila, { tipo: "pausa.encerrar" }>["dados"] }
+  | { tipo: "aviso.dispensar"; dados: Extract<ItemFila, { tipo: "aviso.dispensar" }>["dados"] };
 
 export type Rejeicao = { motivo: MotivoRejeicao; tipo: ItemFila["tipo"]; em: number };
 
@@ -67,6 +72,8 @@ export function useSetorAoVivo(
   const enviando = useRef(false);
   const reenvio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const recarregar = vivo.recarregar;
+  // A barra da pausa (outro leitor do mesmo setor) fica sabendo de cada +1 na hora: a faixa some (SCRUM-61 CA4).
+  const avisarToque = useContext(ContextoAvisoDeToque);
 
   // A leitura nova já traz o que foi aplicado: deixa de contar por cima (derivado no render) e sai da lista
   // na próxima mudança da lista (a ref guarda a última leitura para isso).
@@ -151,9 +158,10 @@ export function useSetorAoVivo(
       fila.current.push(pendente);
       setPendentes((p) => [...pendentesRestantes(ultimaLeitura.current, p), pendente]);
       void despachar();
+      if (novo.tipo === "registro" && novo.dados.natureza === "toque") avisarToque?.(item.ocorridoEm);
       return item;
     },
-    [setor, despachar],
+    [setor, despachar, avisarToque],
   );
 
   const estado = useMemo(
@@ -188,6 +196,8 @@ export function textoDaRejeicao(r: Rejeicao): string {
       return "Confirme o fechamento com total zero";
     case "tablet_revogado":
       return "Este tablet foi desvinculado";
+    case "ja_pausado":
+      return "O setor já foi pausado em outro aparelho";
     default:
       return "Não registrado: o servidor recusou";
   }

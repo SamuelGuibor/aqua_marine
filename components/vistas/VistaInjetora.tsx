@@ -1,7 +1,8 @@
 "use client";
 
-import { CabecalhoOperador } from "@/components/casca/CabecalhoOperador";
 import { MioloOperador } from "@/components/casca/CascaOperador";
+import { ProvedorModoSetor } from "@/components/casca/ModoSetor";
+import { SetorComPausa } from "@/components/pausa/SetorComPausa";
 import { estiloDoSetor } from "@/components/casca/cores";
 import { PainelInjetora } from "@/components/fabrica/PainelInjetora";
 import { useEnvioLocal } from "@/components/fabrica/useEnvioLocal";
@@ -29,9 +30,9 @@ export type VistaInjetoraProps = {
   confirmacaoInicial?: number | null;
   /** Abre com a confirmação "Fechar o dia com zero?" (total zero). */
   confirmandoZeroInicial?: boolean;
+  /** Galeria: abre com o aviso de pausa manual (Pausar). */
+  pausaManualInicial?: boolean;
 };
-
-const semAcao = () => {};
 
 export function VistaInjetora({
   estado,
@@ -43,30 +44,31 @@ export function VistaInjetora({
   horaFixa,
   confirmacaoInicial,
   confirmandoZeroInicial,
+  pausaManualInicial,
 }: VistaInjetoraProps) {
   return (
     <div className="casca-cabe casca-operador bg-fundo text-texto" style={estiloDoSetor("inj")}>
-      <CabecalhoOperador
-        setor="inj"
-        sufixo="Produção de placas"
-        situacao={estado.situacao}
-        somenteLeitura={somenteLeitura}
-        hrefHistorico={`${ROTA_SETOR.inj}/historico`}
-        aoPausar={semAcao}
-        dataFixa={dataFixa}
-        horaFixa={horaFixa}
-      />
-      <MioloOperador somenteLeitura={somenteLeitura}>
-        <PainelInjetora
+      <ProvedorModoSetor valor={{ setor: "inj", somenteLeitura }}>
+        <SetorComPausa
           estado={estado}
           enviar={enviar}
-          somenteLeitura={somenteLeitura}
-          aviso={aviso}
           agoraFixo={agoraFixo}
-          confirmacaoInicial={confirmacaoInicial}
-          confirmandoZeroInicial={confirmandoZeroInicial}
-        />
-      </MioloOperador>
+          manualInicial={pausaManualInicial}
+          barra={{ setor: "inj", sufixo: "Produção de placas", somenteLeitura, hrefHistorico: `${ROTA_SETOR.inj}/historico`, dataFixa, horaFixa }}
+        >
+          <MioloOperador somenteLeitura={somenteLeitura}>
+            <PainelInjetora
+              estado={estado}
+              enviar={enviar}
+              somenteLeitura={somenteLeitura}
+              aviso={aviso}
+              agoraFixo={agoraFixo}
+              confirmacaoInicial={confirmacaoInicial}
+              confirmandoZeroInicial={confirmandoZeroInicial}
+            />
+          </MioloOperador>
+        </SetorComPausa>
+      </ProvedorModoSetor>
     </div>
   );
 }

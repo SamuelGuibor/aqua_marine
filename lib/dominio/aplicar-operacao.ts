@@ -47,6 +47,7 @@ import {
   virarDia,
 } from "./lotes";
 import type { TipoRegistro } from "./producao";
+import { aplicarDispensarAviso, aplicarEncerrarPausa, aplicarIniciarPausa, pausaNoRegistro } from "./pausas-escrita";
 import { OperacaoRejeitada, rejeitar } from "./rejeicao";
 import { marcarMudanca, travarSetor, versaoAtual, versaoDoSetor } from "./setor-estado";
 import { deveAtualizarAcesso, type SetorId } from "./tablets";
@@ -99,6 +100,15 @@ export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOpera
       break;
     case "jornada.fechar":
       efeito = await aplicarFecharJornada(tx, item, ctx);
+      break;
+    case "pausa.iniciar":
+      efeito = await aplicarIniciarPausa(tx, item, ctx);
+      break;
+    case "pausa.encerrar":
+      efeito = await aplicarEncerrarPausa(tx, item, ctx);
+      break;
+    case "aviso.dispensar":
+      efeito = await aplicarDispensarAviso(tx, item, ctx);
       break;
   }
 
@@ -286,6 +296,12 @@ async function aplicarRegistro(
 
   if (d.quantidade < 0) await exigirSaldo(tx, { tipo: d.tipoRegistro, loteId, mesaId, dia }, 1);
 
+  // O toque conta e encerra a pausa aberta, ou fecha a lacuna sem resposta (SCRUM-47).
+  const tagsDaPausa =
+    d.natureza === "toque"
+      ? await pausaNoRegistro(tx, { setorId, dia, em, hoje, jornadaId: j.id, tabletId: ctx.tabletId })
+      : [];
+
   let conta = contaDoToque(d.tipoRegistro, d.quantidade, d.placasNoPacote);
   let estornaId: string | null = null;
   if (ehPacote && d.quantidade < 0) {
@@ -320,7 +336,7 @@ async function aplicarRegistro(
     })
     .onConflictDoNothing({ target: registroProducao.id });
 
-  const invalidar = dia < hoje ? tagsDoDia(setorId, dia) : [];
+  const invalidar = [...(dia < hoje ? tagsDoDia(setorId, dia) : []), ...tagsDaPausa];
   if (ehPacote) {
     await entradaDoPacote(tx, {
       registroId: d.registroId,
@@ -494,7 +510,11 @@ function idsCriados(item: ItemFila): string[] {
       return [item.dados.registroId];
     case "lote.fechar":
       return [item.dados.novoLoteId];
+    case "pausa.iniciar":
+      return [item.dados.pausaId];
     case "jornada.fechar":
+    case "pausa.encerrar":
+    case "aviso.dispensar":
       return [];
   }
 }

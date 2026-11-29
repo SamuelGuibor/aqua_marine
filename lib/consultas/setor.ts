@@ -6,7 +6,7 @@
 //
 // `montarEstado` é pura (recebe as linhas lidas e o "agora"); `lerDadosDoSetor` lê o banco.
 import { cache } from "react";
-import { type AnyColumn, and, count, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { type AnyColumn, and, count, desc, eq, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { dbLeitura } from "../db/cliente";
 import {
@@ -18,6 +18,9 @@ import {
   mesa,
   operadora,
   ordemProducao,
+  pausa,
+  pausaCategoria,
+  pausaMotivo,
   registroProducao,
   setor,
   setorConfig,
@@ -25,6 +28,8 @@ import {
   vMontagemDia,
   vProducaoDia,
 } from "../db/schema";
+import { TAG_CONFIG_PAUSAS } from "../cache/tags";
+import { type PausaDoDia, temposDoDia, type TemposDoDia, ultimaAtividade } from "../dominio/pausas";
 import { SEM_PRODUCAO, type TipoRegistro, valorDoSetor } from "../dominio/producao";
 import { versaoAindaVale, versaoComPrazo, versaoDoSetor } from "../dominio/setor-estado";
 import type { SetorId } from "../dominio/tablets";
@@ -50,6 +55,18 @@ import {
 
 export type MedidaDaConfig = { id: number; comprimentoM: number; areaM2: number; ordem: number };
 
+/** Categoria do "Por que parou?" com os motivos dela para o setor (os do setor e os comuns, na ordem). */
+export type CategoriaDePausa = {
+  id: string;
+  nome: string;
+  /** Pergunta do 2º passo ("QUAL MANUTENÇÃO?"); `null` em Outro. */
+  pergunta: string | null;
+  cor: string;
+  icone: string;
+  planejada: boolean;
+  motivos: { id: string; nome: string }[];
+};
+
 export type ConfigDoSetor = {
   setorId: SetorId;
   /** Meta do dia por vigência (`meta_setor`, SCRUM-51); sem linha vigente = 270. */
@@ -63,7 +80,40 @@ export type ConfigDoSetor = {
   fechamentoAutomatico: string | null;
   /** Medidas ativas, na ordem do cadastro. */
   medidas: MedidaDaConfig[];
+  /** Catálogo de pausas do setor (SCRUM-47): categorias ativas, na ordem, com os motivos ativos. */
+  pausas: CategoriaDePausa[];
 };
+
+/** Categorias ativas e os motivos ativos do setor (setor nulo = comum aos três). */
+export async function lerCatalogoDePausas(setorId: SetorId, db: Leitor): Promise<CategoriaDePausa[]> {
+  const [categorias, motivos] = await Promise.all([
+    db.select().from(pausaCategoria).where(eq(pausaCategoria.ativa, true)).orderBy(pausaCategoria.ordem),
+    db
+      .select({
+        id: pausaMotivo.id,
+        categoriaId: pausaMotivo.categoriaId,
+        setorId: pausaMotivo.setorId,
+        nome: pausaMotivo.nome,
+        ordem: pausaMotivo.ordem,
+      })
+      .from(pausaMotivo)
+      .where(and(eq(pausaMotivo.ativo, true), or(isNull(pausaMotivo.setorId), eq(pausaMotivo.setorId, setorId))))
+      .orderBy(pausaMotivo.ordem, pausaMotivo.nome),
+  ]);
+  return categorias.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    pergunta: c.pergunta,
+    cor: c.cor,
+    icone: c.icone,
+    planejada: c.planejada,
+    // Os do setor primeiro, depois os comuns (cada grupo na ordem do cadastro).
+    motivos: motivos
+      .filter((m) => m.categoriaId === c.id)
+      .toSorted((a, b) => Number(a.setorId === null) - Number(b.setorId === null) || a.ordem - b.ordem)
+      .map((m) => ({ id: m.id, nome: m.nome })),
+  }));
+}
 
 /** Leitura da configuração, sem cache (os testes chamam esta). */
 export async function lerConfigDoSetor(
@@ -71,7 +121,7 @@ export async function lerConfigDoSetor(
   dia: string,
   db: Leitor,
 ): Promise<ConfigDoSetor> {
-  const [configs, medidas, metas] = await Promise.all([
+  const [configs, medidas, metas, pausas] = await Promise.all([
     db.select().from(setorConfig).where(eq(setorConfig.setorId, setorId)),
     db
       .select({
@@ -84,6 +134,7 @@ export async function lerConfigDoSetor(
       .where(eq(medida.ativa, true))
       .orderBy(medida.ordem),
     lerMetasDoDia(dia, db, [setorId]),
+    lerCatalogoDePausas(setorId, db),
   ]);
   const c = configs[0];
   return {
@@ -102,17 +153,18 @@ export async function lerConfigDoSetor(
       comprimentoM: Number(m.comprimentoM),
       areaM2: Number(m.areaM2),
     })),
+    pausas,
   };
 }
 
 /**
- * Configuração do setor, em cache por horas. Invalidada por `config:metas` e `config:medidas`.
+ * Configuração do setor, em cache por horas. Invalidada por `config:metas`, `config:medidas` e `config:pausas`.
  * Não lê `cookies()`: setor e dia entram como argumento (o dia, para a meta por vigência do SCRUM-51).
  */
 export async function configDoSetor(setorId: SetorId, dia: string): Promise<ConfigDoSetor> {
   "use cache";
   cacheLife("hours");
-  cacheTag("config:metas", "config:medidas");
+  cacheTag("config:metas", "config:medidas", TAG_CONFIG_PAUSAS);
   return lerConfigDoSetor(setorId, dia, dbLeitura());
 }
 
@@ -228,6 +280,13 @@ export type EstadoDoSetor = {
   situacao: SituacaoSetor;
   /** A pausa aberta ou a parada sem motivo; `null` nas outras situações. */
   parada: ParadaDoSetor | null;
+  /**
+   * O que o aviso de parada do aparelho usa (SCRUM-60): último toque de hoje, última atividade (toque, fim de
+   * pausa ou "Não parou") e o limite em minutos. O aparelho roda `detectarParada` com isso e o relógio do servidor.
+   */
+  atividade: { ultimoRegistroEm: string | null; ultimaAtividadeEm: string | null; minutosLimite: number };
+  /** Refeição, parado e ativo do dia (do primeiro registro até agora, ou até o fechamento); `null` sem registro. */
+  tempos: TemposDoDia | null;
   config: ConfigDoSetor;
   jornada: JornadaDeHoje | null;
   /** Só Injetora e Teste & Embalagem; `null` na Montagem ou sem lote aberto. */
@@ -295,6 +354,8 @@ export type DadosDoSetor = {
   montagem: readonly (Omit<ProducaoDaMontagem, "ultimoEm"> & { ultimoEm: Date })[];
   /** Pausa aberta, fim da última pausa, última dispensa e limite (SCRUM-47). */
   atividade?: AtividadeDoSetor;
+  /** Pausas de hoje (início, fim, planejada), para os tempos do dia. */
+  pausasDoDia?: readonly PausaDoDia[];
   /** Σ pacotes e nº de movimentos por medida, e OP abertas (só Teste & Embalagem). */
   estoque: { porMedida: readonly { medidaId: number; pacotes: number; movimentos: number }[]; opsAbertas: number } | null;
 };
@@ -325,6 +386,15 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
     atividade: d.atividade,
   });
   const { situacao, parada } = situacaoDaParada(estadoParada);
+  const ultimoRegistroEm = ultimoEm ? new Date(ultimoEm) : null;
+  const atividadeEm = ultimoRegistroEm
+    ? ultimaAtividade({
+        ultimoRegistroEm,
+        fimUltimaPausa: d.atividade?.fimUltimaPausa ?? null,
+        ultimaDispensa: d.atividade?.ultimaDispensa ?? null,
+      })
+    : null;
+  const primeiroEm = tempos((l) => l.primeiroEm.getTime(), Math.min);
 
   return {
     setorId: d.setorId,
@@ -334,6 +404,14 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
     atualizadoEm: agora.toISOString(),
     situacao,
     parada,
+    atividade: {
+      ultimoRegistroEm: ultimoEm,
+      ultimaAtividadeEm: atividadeEm?.toISOString() ?? null,
+      minutosLimite: d.atividade?.minutosLimite ?? d.config.minutosAvisoParada ?? 15,
+    },
+    tempos: primeiroEm
+      ? temposDoDia(new Date(primeiroEm), d.jornada?.fechadaEm ?? agora, d.pausasDoDia ?? [])
+      : null,
     config: d.config,
     jornada: d.jornada && {
       ...d.jornada,
@@ -353,7 +431,7 @@ export function montarEstado(d: DadosDoSetor, agora: Date): EstadoDoSetor {
         placas,
         ciclos,
       })),
-      primeiroEm: tempos((l) => l.primeiroEm.getTime(), Math.min),
+      primeiroEm,
       ultimoEm,
     },
     ultimosRegistros: d.ultimos.map((r) => ({ ...r, ocorridoEm: r.ocorridoEm.toISOString() })),
@@ -487,7 +565,7 @@ export async function lerDadosDoSetor(
   db: Leitor,
 ): Promise<DadosDoSetor> {
   const ehMontagem = setorId === "mon";
-  const [nomes, jornadas, lotes, linhas, ultimos, mesas, operadoras, montagem, lotesHoje, atividade, estoque, anteriores] =
+  const [nomes, jornadas, lotes, linhas, ultimos, mesas, operadoras, montagem, lotesHoje, atividade, estoque, anteriores, pausas] =
     await Promise.all([
       db.select({ nome: setor.nome }).from(setor).where(eq(setor.id, setorId)),
       db
@@ -589,6 +667,10 @@ export async function lerDadosDoSetor(
             .where(and(eq(lote.setorId, setorId), eq(lote.dia, dia), isNotNull(lote.fechadoEm)))
             .orderBy(desc(lote.fechadoEm), desc(lote.sequencia))
             .limit(1),
+      db
+        .select({ inicio: pausa.inicio, fim: pausa.fim, planejada: pausa.planejada })
+        .from(pausa)
+        .where(and(eq(pausa.setorId, setorId), eq(pausa.dia, dia))),
     ]);
   const anterior = anteriores[0] ?? null;
 
@@ -644,6 +726,7 @@ export async function lerDadosDoSetor(
     operadoras,
     montagem: montagem.map((l) => ({ ...l, placas: Number(l.placas), ultimoEm: new Date(l.ultimoEm) })),
     atividade: atividade[setorId],
+    pausasDoDia: pausas.map((p) => ({ inicio: new Date(p.inicio), fim: quando(p.fim), planejada: p.planejada })),
     estoque,
   };
 }

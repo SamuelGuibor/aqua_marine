@@ -15,13 +15,13 @@ import { type ExemploMontagem, VistaMontagem } from "./VistaMontagem";
 // tamanho, criar e corrigir mudam o estado de exemplo. A gaveta e a caixa do lápis abrem pelo exemplo.
 
 let seq = 0;
-function item(tipo: ItemFila["tipo"], dados: ItemFila["dados"]): ItemFila {
+function item(tipo: ItemFila["tipo"], dados: ItemFila["dados"], em?: string): ItemFila {
   seq += 1;
   return {
     id: `00000000-0000-4000-b000-${String(seq).padStart(12, "0")}`,
     seq,
     setor: "mon",
-    ocorridoEm: new Date().toISOString(),
+    ocorridoEm: em ?? new Date().toISOString(),
     tipo,
     dados,
   } as ItemFila;
@@ -59,6 +59,7 @@ export function GaleriaMontagem(exemplo: ExemploMontagem) {
       aoFecharDia={(confirmouZero) =>
         setEstado((e) => aplicar(e, item("jornada.fechar", { dia: e.dia, confirmouZero })))
       }
+      enviarPausa={(novo) => setEstado((e) => aplicar(e, item(novo.tipo, novo.dados, e.atualizadoEm)))}
     />
   );
 }

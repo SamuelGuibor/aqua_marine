@@ -14,3 +14,9 @@ export const tagsDoDia = (setor: string, dia: string) => [tagDoDia(setor, dia), 
 export const TAG_ESTOQUE = "estoque";
 export const TAG_OP = "op";
 export const TAGS_ESTOQUE: readonly string[] = [TAG_ESTOQUE, TAG_OP];
+
+/** `pausas:<AAAA-MM-DD>`: a pausa de um dia anterior mudou (RH · Pausas, SCRUM-77). */
+export const tagPausas = (dia: string) => `pausas:${dia}`;
+
+/** Catálogo de categorias e motivos de pausa (SCRUM-79 invalida quando o RH edita). */
+export const TAG_CONFIG_PAUSAS = "config:pausas";

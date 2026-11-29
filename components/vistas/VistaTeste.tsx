@@ -1,7 +1,8 @@
 "use client";
 
-import { CabecalhoOperador } from "@/components/casca/CabecalhoOperador";
 import { MioloOperador } from "@/components/casca/CascaOperador";
+import { ProvedorModoSetor } from "@/components/casca/ModoSetor";
+import { SetorComPausa } from "@/components/pausa/SetorComPausa";
 import { estiloDoSetor } from "@/components/casca/cores";
 import { PainelTeste } from "@/components/fabrica/PainelTeste";
 import { useEnvioLocal } from "@/components/fabrica/useEnvioLocal";
@@ -25,11 +26,11 @@ export type VistaTesteProps = {
   confirmacaoInicial?: number | null;
   /** Abre com a confirmação "Fechar o dia com zero?" (total zero). */
   confirmandoZeroInicial?: boolean;
+  /** Galeria: abre com o aviso de pausa manual (Pausar). */
+  pausaManualInicial?: boolean;
   /** Placas por pacote do aparelho, fixas na galeria (sem localStorage). */
   placasPorPacoteInicial?: number;
 };
-
-const semAcao = () => {};
 
 export function VistaTeste({
   estado,
@@ -42,30 +43,32 @@ export function VistaTeste({
   confirmacaoInicial,
   confirmandoZeroInicial,
   placasPorPacoteInicial,
+  pausaManualInicial,
 }: VistaTesteProps) {
   return (
     <div className="casca-cabe casca-operador bg-fundo text-texto" style={estiloDoSetor("tes")}>
-      <CabecalhoOperador
-        setor="tes"
-        situacao={estado.situacao}
-        somenteLeitura={somenteLeitura}
-        hrefHistorico={`${ROTA_SETOR.tes}/historico`}
-        aoPausar={semAcao}
-        dataFixa={dataFixa}
-        horaFixa={horaFixa}
-      />
-      <MioloOperador somenteLeitura={somenteLeitura}>
-        <PainelTeste
+      <ProvedorModoSetor valor={{ setor: "tes", somenteLeitura }}>
+        <SetorComPausa
           estado={estado}
           enviar={enviar}
-          somenteLeitura={somenteLeitura}
-          aviso={aviso}
           agoraFixo={agoraFixo}
-          confirmacaoInicial={confirmacaoInicial}
-          confirmandoZeroInicial={confirmandoZeroInicial}
-          placasPorPacoteInicial={placasPorPacoteInicial}
-        />
-      </MioloOperador>
+          manualInicial={pausaManualInicial}
+          barra={{ setor: "tes", somenteLeitura, hrefHistorico: `${ROTA_SETOR.tes}/historico`, dataFixa, horaFixa }}
+        >
+          <MioloOperador somenteLeitura={somenteLeitura}>
+            <PainelTeste
+              estado={estado}
+              enviar={enviar}
+              somenteLeitura={somenteLeitura}
+              aviso={aviso}
+              agoraFixo={agoraFixo}
+              confirmacaoInicial={confirmacaoInicial}
+              confirmandoZeroInicial={confirmandoZeroInicial}
+              placasPorPacoteInicial={placasPorPacoteInicial}
+            />
+          </MioloOperador>
+        </SetorComPausa>
+      </ProvedorModoSetor>
     </div>
   );
 }

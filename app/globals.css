@@ -52,3 +52,47 @@
     }
   }
 }
+
+/*
+ * Faixa de pausado aberta (SCRUM-61): a faixa (~74 px) entra entre a barra e o miolo e, para a tela do setor
+ * continuar cabendo no tablet, o miolo aperta: linhas de azulejo de 52 (56 no tablet em pé) para 44, vãos e
+ * respiros menores, o teclado e as raias da Montagem um pouco mais baixos. Fora das camadas: vence as utilidades.
+ */
+@media (min-width: 768px) {
+  .casca-operador:has([data-faixa-pausa]) .casca-cabe-miolo {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .casca-operador:has([data-faixa-pausa]) .azulejos-da-tela {
+    grid-auto-rows: minmax(44px, 1fr);
+    gap: 6px;
+  }
+  .casca-operador:has([data-faixa-pausa]) [data-cartao-fabrica] {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .casca-operador:has([data-faixa-pausa]) .teclado-registro {
+    grid-template-rows: 240px auto;
+    gap: 12px;
+  }
+  .casca-operador:has([data-faixa-pausa]) .raia-montagem {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .casca-operador:has([data-faixa-pausa]) .miolo-montagem {
+    gap: 10px;
+  }
+  .casca-operador:has([data-faixa-pausa]) .raias-montagem {
+    gap: 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .casca-operador:has([data-faixa-pausa]) .teclado-registro {
+    height: 236px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .casca-operador:has([data-faixa-pausa]) .raia-montagem {
+    min-height: 132px;
+  }
+}
