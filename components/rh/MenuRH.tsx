@@ -28,10 +28,9 @@ export function ProvedorMenuRH({ children }: { children: ReactNode }) {
       }),
     [],
   );
-  const valor = useMemo(
-    () => ({ itens: [...porTela.values()].flat(), registro: { registrar, remover } }),
-    [porTela, registrar, remover],
-  );
+  // `registro` estável: se mudasse junto com os itens, quem registra registraria de novo a cada troca (laço).
+  const registro = useMemo(() => ({ registrar, remover }), [registrar, remover]);
+  const valor = useMemo(() => ({ itens: [...porTela.values()].flat(), registro }), [porTela, registro]);
   return <ContextoMenuRH value={valor}>{children}</ContextoMenuRH>;
 }
 
