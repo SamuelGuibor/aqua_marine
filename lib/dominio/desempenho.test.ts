@@ -15,6 +15,7 @@ import {
   trechoDeLeitura,
   trechoDoPeriodo,
 } from "./desempenho";
+import { resumoPausas } from "./pausas-resumo";
 import { distribuicaoPorTamanho, placasPorPacote } from "./teste";
 
 const mes = montarDesempenho(entradaDoExemplo("mes"));
@@ -166,6 +167,9 @@ describe("desempenho('mes') com os 5 dias do protótipo", () => {
       ["outros", 62],
     ]);
     expect(mes.eficiencia.paradas.reduce((s, p) => s + p.minutos, 0)).toBe(mes.eficiencia.paradoMin);
+    // O parado é o mesmo número de RH · Pausas (`resumoPausas`, SCRUM-77 CA6 / 78 CA7) e o de `temposDoDia`.
+    const pausas = entradaDoExemplo("mes").extras.pausas.map((p) => ({ ...p, planejada: false, avisoEm: null }));
+    expect(resumoPausas(pausas, { agora: new Date("2026-11-10T12:00:00Z") }).tempoParadoMin).toBe(mes.numeros.paradoMin);
   });
 
   it("matriz: células, % da meta do dia e origem (SCRUM-71 CA4 e CA5)", () => {
@@ -214,7 +218,7 @@ describe("placas por pacote (CA6)", () => {
 
 describe("paradas por motivo", () => {
   it("três maiores + outros; o resto do parado vai para outros", () => {
-    const p = (categoriaId: string, minutos: number) => ({ setorId: "inj" as const, dia: "2026-11-03", categoriaId, categoria: categoriaId, cor: null, minutos });
+    const p = (categoriaId: string, minutos: number) => ({ setorId: "inj" as const, dia: "2026-11-03", inicio: "", fim: "", categoriaId, categoria: categoriaId, cor: null, minutos });
     expect(paradasPorMotivo([p("a", 10), p("b", 5)], 20).map((x) => [x.id, x.minutos])).toEqual([["a", 10], ["b", 5], ["outros", 5]]);
     expect(paradasPorMotivo([p("a", 10)], 10).map((x) => x.id)).toEqual(["a"]);
   });

@@ -43,13 +43,13 @@ import {
   trechoDeLeitura,
 } from "../dominio/desempenho";
 import { montarHistorico } from "../dominio/historico";
+import { minutosDaPausa } from "../dominio/pausas-resumo";
 import type { TipoRegistro } from "../dominio/producao";
 import type { SetorId } from "../dominio/tablets";
 import { diaDe } from "../dominio/tempo";
 import type { Leitor } from "./agora";
 import { historicoDoSetor, lerDadosDoHistorico, type LinhasDoHistorico } from "./historico";
 
-const minutosEntre = (a: Date | string, b: Date | string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60_000);
 
 /** Pausas não planejadas (fechadas), pacotes por tamanho e perdas da Injetora por tipo, de `de` a `ate`. */
 export async function lerExtras(de: string, ate: string, db: Leitor, setores: readonly SetorId[] = SETORES): Promise<ExtrasDoDesempenho> {
@@ -105,10 +105,12 @@ export async function lerExtras(de: string, ate: string, db: Leitor, setores: re
     pausas: pausas.map((p) => ({
       setorId: p.setorId as SetorId,
       dia: String(p.dia),
+      inicio: new Date(p.inicio).toISOString(),
+      fim: new Date(p.fim!).toISOString(),
       categoriaId: p.categoriaId ?? null,
       categoria: p.categoria ?? null,
       cor: p.cor ?? null,
-      minutos: minutosEntre(p.inicio, p.fim!),
+      minutos: minutosDaPausa({ dia: String(p.dia), inicio: new Date(p.inicio).toISOString(), fim: new Date(p.fim!).toISOString() }, new Date()),
     })),
     pacotes: pacotes
       .map((p) => ({ dia: String(p.dia), medidaId: Number(p.medidaId), placasPorPacote: Number(p.placasPorPacote), pacotes: Number(p.pacotes) }))

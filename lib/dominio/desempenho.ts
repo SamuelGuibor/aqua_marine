@@ -36,6 +36,7 @@ import {
 import type { TipoRegistro } from "./producao";
 import type { SetorId } from "./tablets";
 import { aprovacao, distribuicaoPorTamanho, type GrupoPacote, placasPorPacote } from "./teste";
+import { resumoPausas } from "./pausas-resumo";
 import { diasUteisDecorridos, diasUteisRestantes } from "./tempo";
 
 export const SETORES: readonly SetorId[] = ["inj", "mon", "tes"];
@@ -139,10 +140,14 @@ export function lerChaveDoRegistro(
 // Entrada
 // ---------------------------------------------------------------------------
 
-/** Pausa não planejada do período, já fechada (minutos inteiros). */
+/** Pausa não planejada do período, já fechada (minutos inteiros, os de `minutosDaPausa`). */
 export type PausaDoPeriodo = {
   setorId: SetorId;
   dia: string;
+  /** ISO. */
+  inicio: string;
+  /** ISO. */
+  fim: string;
   categoriaId: string | null;
   categoria: string | null;
   cor: string | null;
@@ -397,7 +402,12 @@ export function montarDesempenho(e: EntradaDesempenho): Desempenho {
   const perdas = soma(todos, perdasDoDia);
   const comHorario = todos.filter((d) => d.produtivoMin !== null && !d.semHorario);
   const produtivoMin = soma(comHorario, (d) => d.produtivoMin ?? 0);
-  const paradoMin = soma(comHorario, (d) => d.paradoMin ?? 0);
+  // Tempo parado pela conta única das pausas (`resumoPausas`, SCRUM-77): o mesmo número de RH · Pausas.
+  const pausasNoPeriodo = extras.pausas.filter((p) => dentro(p.dia));
+  const paradoMin = resumoPausas(
+    pausasNoPeriodo.map((p) => ({ dia: p.dia, inicio: p.inicio, fim: p.fim, categoriaId: p.categoriaId, planejada: false, avisoEm: null })),
+    { agora: new Date(`${hoje}T00:00:00-03:00`) },
+  ).tempoParadoMin;
   const numeros: NumerosDoPeriodo = {
     placas,
     areaM2,
@@ -553,7 +563,7 @@ export function montarDesempenho(e: EntradaDesempenho): Desempenho {
     cabecote: soma(porSetor.tes, (d) => d.teste?.doDia.cabecote ?? 0),
     placasPorPacote: placasPorPacote(aprovadas, soma(pacotesNoPeriodo, (p) => p.pacotes)),
     pacotes: distribuicao.grupos,
-    paradas: paradasPorMotivo(extras.pausas.filter((p) => dentro(p.dia)), paradoMin),
+    paradas: paradasPorMotivo(pausasNoPeriodo, paradoMin),
     ciclos: soma(porSetor.inj, (d) => d.injetora?.doDia.ciclos ?? 0),
     placasPorHora: ritmo(placas, produtivoMin),
   };

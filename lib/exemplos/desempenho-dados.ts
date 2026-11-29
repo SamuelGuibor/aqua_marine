@@ -30,6 +30,7 @@ import {
   dadosDoExemplo,
   type DiaExemplo,
   idDaMedida,
+  instanteLocal,
   META_EXEMPLO,
   MEDIDAS_EXEMPLO,
   type PausaExemplo,
@@ -255,6 +256,8 @@ export function extrasDoExemplo(dias: Readonly<Record<SetorId, readonly DiaDesem
         return {
           setorId: d.setor,
           dia: d.dia,
+          inicio: instanteLocal(d.dia, p.inicio),
+          fim: instanteLocal(d.dia, p.fim),
           categoriaId: c?.id ?? null,
           categoria: c?.nome ?? null,
           cor: c?.cor ?? null,
