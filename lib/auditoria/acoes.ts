@@ -21,6 +21,7 @@ export const ACOES = [
   "operadora.removida",
   "jornada.fechada",
   "jornada.reaberta",
+  "jornada.revisada",
   "lote.fechado",
   "op.criada",
   "op.expedida",

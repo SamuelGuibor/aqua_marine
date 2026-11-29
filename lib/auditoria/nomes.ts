@@ -40,6 +40,7 @@ export const NOME_DA_ACAO = {
   "operadora.removida": { texto: "Operadora removida", grupo: "producao" },
   "jornada.fechada": { texto: "Dia fechado", grupo: "producao" },
   "jornada.reaberta": { texto: "Dia reaberto", grupo: "producao" },
+  "jornada.revisada": { texto: "Fechamento com zero revisado", grupo: "producao" },
   "lote.fechado": { texto: "Lote fechado", grupo: "producao" },
   "op.criada": { texto: "Ordem de produção criada", grupo: "estoque" },
   "op.expedida": { texto: "Ordem de produção expedida", grupo: "estoque" },
