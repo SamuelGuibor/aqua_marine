@@ -4,15 +4,23 @@ import type { EstadoDe } from "@/lib/telas/registro";
 
 import type { PausaDeExemplo } from "./rh-pausas-dados";
 import {
+  categoriasDeExemplo,
   dadosPausasDeExemplo,
   horaDoDia,
   DIA_PAUSAS,
+  ID_MOLDE_INJ,
+  ID_SEM_MOTIVO_INJ,
   PAUSAS_DE_HOJE,
   resumoDeExemplo,
   setorDoResumo,
 } from "./rh-pausas-dados";
 
 export const RELOGIO_PAUSAS = "09:49";
+
+/** Id do motivo "Molde" da Injetora no catálogo de exemplo. */
+const MOLDE_INJ = categoriasDeExemplo()
+  .find((c) => c.id === "manutencao")!
+  .motivos.find((m) => m.nome === "Molde" && m.setorId === "inj")!.id;
 
 const base = (extra: Partial<GaleriaPausasProps> = {}): GaleriaPausasProps => ({
   dados: dadosPausasDeExemplo(),
@@ -69,4 +77,9 @@ export const rhPausas: Record<EstadoDe<"rh-pausas">, GaleriaPausasProps> = {
   carregando: base({ dados: null }),
   erro: base({ dados: null, falhou: true }),
   limite: base({ dados: dadosNoLimite() }),
+  // SCRUM-78: painel Classificar da parada sem motivo da Injetora (07:52–08:05).
+  classificar: base({ classificar: ID_SEM_MOTIVO_INJ }),
+  "classificar-manutencao": base({ classificar: ID_SEM_MOTIVO_INJ, escolhaInicial: { categoriaId: "manutencao", motivoId: null } }),
+  "classificar-pronto": base({ classificar: ID_SEM_MOTIVO_INJ, escolhaInicial: { categoriaId: "manutencao", motivoId: MOLDE_INJ } }),
+  reclassificar: base({ classificar: ID_MOLDE_INJ }),
 };

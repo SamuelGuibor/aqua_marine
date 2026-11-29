@@ -129,3 +129,95 @@ test("Pausas · celular: o chip do filtro ativo tira tudo (77 CA8)", async ({ pa
   await expect(chip).toHaveCount(0);
   await expect(numero(page, "parado").locator("[data-valor]")).toHaveText("1h26");
 });
+
+// ---------------------------------------------------------------------------
+// SCRUM-78 · Classificar parada
+// ---------------------------------------------------------------------------
+
+const painel = (page: Page, nome: string) => page.getByRole("dialog", { name: nome });
+
+test("Classificar · abre da linha sem motivo, sem categoria e com Salvar desabilitado (78 CA1)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "padrao");
+  await page.locator("[data-sem-motivo] [data-classificar]").click();
+  const p = painel(page, "Classificar parada");
+  await expect(p).toBeVisible();
+  await expect(p.locator("[data-parada]")).toContainText("Injetora");
+  await expect(p.locator("[data-parada]")).toContainText("07:52–08:05");
+  await expect(p.locator("[data-parada]")).toContainText("13 min");
+  await expect(p.getByRole("group", { name: "CATEGORIA" }).locator('[aria-pressed="true"]')).toHaveCount(0);
+  await expect(p.locator("[data-salvar-motivo]")).toBeDisabled();
+});
+
+test("Classificar · Manutenção pede o motivo da Injetora; Outro libera sem segundo passo (78 CA2)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "classificar");
+  const p = painel(page, "Classificar parada");
+  await p.getByRole("button", { name: "Manutenção" }).click();
+  const motivos = p.getByRole("group", { name: "QUAL MANUTENÇÃO?" });
+  await expect(motivos.getByRole("button")).toHaveText([
+    "Molde",
+    "Resistência / aquecimento",
+    "Sistema hidráulico",
+    "Bico / canhão",
+    "Refrigeração",
+    "Painel elétrico",
+  ]);
+  await expect(p.locator("[data-salvar-motivo]")).toBeDisabled();
+  await motivos.getByRole("button", { name: "Molde" }).click();
+  await expect(p.locator("[data-salvar-motivo]")).toBeEnabled();
+  // Trocar a categoria zera o motivo.
+  await p.getByRole("button", { name: "Falta de material" }).click();
+  await expect(p.getByRole("group", { name: "FALTOU O QUÊ?" })).toBeVisible();
+  await expect(p.locator("[data-salvar-motivo]")).toBeDisabled();
+  await p.getByRole("button", { name: "Outro" }).click();
+  await expect(p.getByRole("group", { name: /\?$/ })).toHaveCount(0);
+  await expect(p.locator("[data-salvar-motivo]")).toBeEnabled();
+});
+
+test("Classificar · Cancelar, X (ou ‹ Pausas) e Esc fecham sem gravar; reabrir vem sem categoria (78 CA6)", async ({ page }, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "classificar-manutencao");
+  const p = painel(page, "Classificar parada");
+  await expect(p.getByRole("button", { name: "Manutenção" })).toHaveAttribute("aria-pressed", "true");
+  await p.getByRole("button", { name: "Cancelar" }).click();
+  await expect(p).toBeHidden();
+  const abrir = () => page.locator("[data-sem-motivo] [data-classificar]").click();
+  await abrir();
+  await expect(p.getByRole("group", { name: "CATEGORIA" }).locator('[aria-pressed="true"]')).toHaveCount(0);
+  if (janela.largura < 768) await p.getByRole("button", { name: "Pausas" }).click();
+  else await p.getByRole("button", { name: "Fechar" }).click();
+  await expect(p).toBeHidden();
+  await abrir();
+  await page.keyboard.press("Escape");
+  await expect(p).toBeHidden();
+});
+
+test("Classificar · reclassificar abre com a escolha atual marcada (78)", async ({ page }, info) => {
+  test.skip(janelaDoTeste(info).soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "reclassificar");
+  const p = painel(page, "Classificar parada");
+  await expect(p.getByRole("button", { name: "Manutenção" })).toHaveAttribute("aria-pressed", "true");
+  await expect(p.getByRole("group", { name: "QUAL MANUTENÇÃO?" }).getByRole("button", { name: "Molde" })).toHaveAttribute("aria-pressed", "true");
+  await expect(p.locator("[data-salvar-motivo]")).toBeEnabled();
+});
+
+test("Classificar · forma por largura: 480 no PC e 1280×800, 440 no tablet em pé, tela cheia no celular; a página de trás não rola (78 CA8)", async ({
+  page,
+}, info) => {
+  const janela = janelaDoTeste(info);
+  test.skip(janela.soAvisa, "ipad-h só avisa");
+  await abrirTela(page, "rh-pausas", "classificar-pronto");
+  const c = await caixa(page, "dialog[open]");
+  if (janela.largura >= 1200) expect(Math.round(c.width)).toBe(480);
+  else if (janela.largura >= 768) expect(Math.round(c.width)).toBe(440);
+  else expect(Math.round(c.width)).toBe(janela.largura);
+  expect(Math.round(c.x + c.width)).toBe(janela.largura);
+  expect(Math.round(c.height)).toBe(janela.altura);
+  await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+  const corpoLargo = await page.locator("dialog[open] > div > div").evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(corpoLargo).toBe(false);
+  // Rodapé fixo: Salvar motivo à vista sem rolar o corpo.
+  await expect(page.locator("[data-salvar-motivo]")).toBeInViewport();
+});

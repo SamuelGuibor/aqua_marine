@@ -7,9 +7,11 @@ import { VistaPausas } from "@/components/vistas/VistaPausas";
 import { useAoVivo } from "@/hooks/useAoVivo";
 import { gravarParametros, useSobreposicaoNaUrl } from "@/hooks/useParametroUrl";
 import type { ResumoAgora } from "@/lib/consultas/agora";
+import { classificarPausa } from "@/lib/acoes/pausas";
 import type { DadosPausasRH } from "@/lib/consultas/pausas-rh";
 
 import { type FiltrosPausas, lerMotivo, lerPeriodo, lerSetor } from "./contas";
+import { PainelClassificar } from "./PainelClassificar";
 
 // RH · Pausas ao vivo (SCRUM-77): os filtros na URL (`?periodo=&setor=&motivo=`, trocados no lugar, sem ir ao
 // servidor: a leitura já traz o mês, ontem e hoje), "Setores agora" de /api/agora a cada 5 s e, quando a versão
@@ -60,6 +62,15 @@ export function PausasAoVivo({ inicial }: { inicial: DadosPausasRH | null }) {
       aoMudarFiltros={aoMudarFiltros}
       aoClassificar={aoClassificar}
       aoAbrirMotivos={aoAbrirMotivos}
-    />
+    >
+      {inicial && (
+        <PainelClassificar
+          dados={inicial}
+          pausaId={classificar.aberta ? classificar.valor : null}
+          aoFechar={classificar.fechar}
+          aoSalvar={classificarPausa}
+        />
+      )}
+    </VistaPausas>
   );
 }

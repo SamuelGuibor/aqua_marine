@@ -282,7 +282,13 @@ export const TELAS = {
       "carregando",
       "erro",
       "limite",
+      "classificar",
+      "classificar-manutencao",
+      "classificar-pronto",
+      "reclassificar",
     ],
+    // Com um painel aberto a página de trás não rola (html com overflow hidden, conferido em rh-pausas.larguras.ts);
+    // a medida da conferência geral é a altura do documento, que continua a da página.
     naoRola: [],
     excecoesDeToque: [],
   },
