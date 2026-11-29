@@ -16,6 +16,7 @@ import { UNIDADE } from "@/lib/dominio/producao";
 import type { SetorId } from "@/lib/dominio/tablets";
 import { formatarDataCompleta, formatarDuracao, formatarHora, formatarMedida, formatarNumero, formatarPct, plural } from "@/lib/formatar";
 import { cores } from "@/lib/tema/tokens";
+import { novoUuid } from "@/lib/uuid";
 
 import { COR_DO_SETOR } from "./Topo";
 
@@ -440,7 +441,7 @@ function FormularioCorrecao({
   const [motivo, setMotivo] = useState("");
   const [erroMotivo, setErroMotivo] = useState(erroMotivoInicial ? ERROS.motivo_vazio : "");
   const [erro, setErro] = useState("");
-  const [id] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000"));
+  const [id] = useState(() => novoUuid());
   const comDados = (m: number) =>
     r.setorId === "inj"
       ? r.totais.inj.some((x) => x.medidaId === m && (x.boas || x.vazios || TIPOS_PERDA_INJ.some((t) => x.perdas[t])))
