@@ -137,7 +137,9 @@ export const TELAS = {
   setores: {
     estados: ["padrao", "sem-parada", "tres-parados", "carregando", "erro"],
     naoRola: ["pc", "tablet-h", "tablet-v"],
-    naoRolaPorEstado: { "tres-parados": [] },
+    // Com setor parado as 3 faixas iguais do tablet em pé ganham a pílula e podem passar de 1280: a página
+    // rola (nota técnica do SCRUM-46 e tabela por largura do SCRUM-48).
+    naoRolaPorEstado: { padrao: ["pc", "tablet-h"], "tres-parados": [] },
     excecoesDeToque: [],
   },
   // [tela: injetora]
