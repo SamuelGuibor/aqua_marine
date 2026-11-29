@@ -253,7 +253,14 @@ export type DiaDoHistorico = {
   /** Por hora produtiva, do dia todo: boas (inj), montadas (mon), testadas (tes). `null` sem horário. */
   ritmo: number | null;
   injetora: { filtrado: ProducaoInjetora; doDia: ProducaoInjetora; porMedida: (ProducaoInjetora & { medida: number })[] } | null;
-  montagem: { filtrado: ProducaoMontagem; doDia: ProducaoMontagem; porOperadora: OperadoraDoDia[] } | null;
+  montagem: {
+    filtrado: ProducaoMontagem;
+    doDia: ProducaoMontagem;
+    /** Só da medida escolhida (ou do dia todo). */
+    porOperadora: OperadoraDoDia[];
+    /** Montadas e área por medida, do dia todo (inclusive o que não tem operadora, como o lançamento do RH). */
+    porMedida: { medida: number; montadas: number; areaM2: number }[];
+  } | null;
   teste: { filtrado: ProducaoTeste; doDia: ProducaoTeste; porMedida: (ProducaoTeste & { medida: number })[] } | null;
 };
 
@@ -291,6 +298,8 @@ export type HistoricoDoSetor = {
   hoje: string;
   /** Medida escolhida (m) ou `null` = todas. */
   medida: number | null;
+  /** `medida.id` da medida escolhida (`null` = todas, ou medida fora do cadastro). */
+  medidaId: number | null;
   /** Medidas ativas do cadastro (m), para o filtro. */
   medidasAtivas: number[];
   /** Mais recente primeiro. */
@@ -469,6 +478,9 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
     const produtivo = tempos?.ativoMin ?? null;
     const porHora = (q: number) => (semHorario || produtivo === null ? null : ritmo(q, produtivo));
 
+    const idsComRegistro = [...new Set(linhas.filter((l) => l.quantidade !== 0).map((l) => l.medidaId))].toSorted(
+      (a, b) => ordem(a) - ordem(b),
+    );
     let injetora: DiaDoHistorico["injetora"] = null;
     let montagem: DiaDoHistorico["montagem"] = null;
     let teste: DiaDoHistorico["teste"] = null;
@@ -479,8 +491,7 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
       injetora = {
         filtrado: producaoInjetora(filtradas, area),
         doDia,
-        porMedida: [...new Set(linhas.filter((l) => l.quantidade !== 0).map((l) => l.medidaId))]
-          .toSorted((a, b) => ordem(a) - ordem(b))
+        porMedida: idsComRegistro
           .map((id) => ({ medida: metros(id), ...producaoInjetora(linhas.filter((l) => l.medidaId === id), area) }))
           .filter((p) => p.boas !== 0 || p.perdidas !== 0 || p.ciclos !== 0),
       };
@@ -490,7 +501,8 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
       teste = {
         filtrado: producaoTeste(filtradas, area),
         doDia,
-        porMedida: medidasDoDia.map((id) => ({
+        // Toda medida com registro no dia (o cartão da tela mostra só as com pacote).
+        porMedida: idsComRegistro.map((id) => ({
           medida: metros(id),
           ...producaoTeste(linhas.filter((l) => l.medidaId === id), area),
         })),
@@ -529,6 +541,11 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
         filtrado: { montadas: valor, areaM2: areaDe("mon", filtradas, area), operadoras: contagem(porOperadora) },
         doDia: { montadas: valorDoDia, areaM2: areaDe("mon", linhas, area), operadoras: contagem(porOperadoraDoDia) },
         porOperadora,
+        porMedida: medidasDoDia.map((id) => {
+          const ls = linhas.filter((l) => l.medidaId === id);
+          const v = valorDoSetor("mon", ls);
+          return { medida: metros(id), montadas: typeof v === "number" ? v : 0, areaM2: areaDe("mon", ls, area) };
+        }),
       };
       ritmoDoDia = porHora(valorDoDia);
     }
@@ -570,6 +587,7 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
     ate: dados.ate,
     hoje: dados.hoje,
     medida,
+    medidaId: idsDaMedida ? ([...idsDaMedida][0] ?? null) : null,
     medidasAtivas: dados.medidas
       .filter((m) => m.ativa)
       .toSorted((a, b) => a.ordem - b.ordem)
