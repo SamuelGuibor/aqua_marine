@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Botao, Esqueleto, EstadoErro } from "@/components/base";
 import { CabecalhoDesempenho } from "@/components/rh/desempenho/CabecalhoDesempenho";
+import { Composicao, EficienciaTempo } from "@/components/rh/desempenho/Composicao";
 import { PorDia, Registros } from "@/components/rh/desempenho/Dias";
 import type { FiltrosDesempenho } from "@/components/rh/desempenho/filtros";
 import { numerosDoTopo, type IdNumeroDesempenho } from "@/components/rh/desempenho/textos";
@@ -209,7 +210,16 @@ export function VistaDesempenho({
       <MetasDoMesBloco className={ORDEM.metas} metas={d.metas} setorFiltrado={filtros.setor} aoAbrirMetas={() => abrirPainelRH("metas")} />
       <div className={clsx("grid min-w-0 grid-cols-1 gap-[18px] tablet:gap-[22px] pc:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", ORDEM.resto)}>
         <PorDia dados={d} dia={filtros.dia} aoMudarDia={(dia) => aoMudar({ dia })} />
+        <Composicao
+          dados={d}
+          medida={filtros.medida}
+          operadora={filtros.operadora}
+          setor={filtros.setor}
+          aba={filtros.aba}
+          aoMudarAba={(aba) => aoMudar({ aba })}
+        />
       </div>
+      <EficienciaTempo className={ORDEM.resto} dados={d} />
       <Registros
         className={ORDEM.resto}
         dados={d}

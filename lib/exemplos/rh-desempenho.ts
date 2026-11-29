@@ -40,4 +40,6 @@ export const rhDesempenho: Record<EstadoDe<"rh-desempenho">, GaleriaDesempenhoPr
   // SCRUM-71: dia tocado no gráfico e filtro de origem na matriz.
   "dia-0911": base({ filtros: { dia: "2026-11-09" } }),
   "origem-adm": base({ filtros: { origem: "Lançado pela Administração", medida: 3 } }),
+  // SCRUM-72: aba da Composição no celular.
+  "aba-operadoras": base({ filtros: { aba: "ops", operadora: "Helena" } }),
 };

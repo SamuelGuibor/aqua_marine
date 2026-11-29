@@ -325,6 +325,7 @@ export const TELAS = {
       "mes-cheio",
       "dia-0911",
       "origem-adm",
+      "aba-operadoras",
     ],
     naoRola: [],
     excecoesDeToque: [],

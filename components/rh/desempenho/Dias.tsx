@@ -22,8 +22,10 @@ import { COR_DO_SETOR } from "./Topo";
 // registro (`?registro=inj-0911`). Com mais dias do que cabem, o gráfico e a matriz rolam de lado por dentro do bloco,
 // com o dia mais recente à vista; a página não rola de lado.
 
-/** Largura mínima de uma coluna de dia antes de o bloco rolar de lado. */
+/** Largura mínima de uma coluna de dia quando o período passa de uma semana (aí o bloco rola de lado). */
 const COLUNA_MIN = 76;
+/** Até aqui os dias cabem na largura do bloco, como no protótipo (5 a 7 dias). */
+const DIAS_QUE_CABEM = 7;
 
 /** Rola o conteúdo até o fim (o dia mais recente) ao montar. */
 function RolaDeLado({ dias, recuo, children, className }: { dias: number; recuo: number; children: ReactNode; className?: string }) {
@@ -34,7 +36,7 @@ function RolaDeLado({ dias, recuo, children, className }: { dias: number; recuo:
   }, [dias]);
   return (
     <div ref={ref} className={clsx("min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]", className)} data-rola-de-lado="">
-      <div style={{ minWidth: recuo + dias * COLUNA_MIN }}>{children}</div>
+      <div style={dias > DIAS_QUE_CABEM ? { minWidth: recuo + dias * COLUNA_MIN } : undefined}>{children}</div>
     </div>
   );
 }
