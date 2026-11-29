@@ -30,8 +30,9 @@ export function contaOtimista(tipo: TipoRegistro, quantidade: number, placasNoPa
 
 /** `AAAA-MM-DD:n` → [dia, n] para comparar versões do setor. */
 function partesDaVersao(v: string): [string, number] {
+  // `dia:n`, com `:prazo` e `~assinatura` opcionais no fim (lib/consultas/setor.ts): só `dia` e `n` contam.
   const [dia, n] = v.split(":");
-  return [dia ?? "", Number(n ?? 0)];
+  return [dia ?? "", Number.parseInt(n ?? "0", 10) || 0];
 }
 
 /** A leitura `atual` já contém o que o sync aplicou na versão `aplicada`. */

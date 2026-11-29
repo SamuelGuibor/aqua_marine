@@ -186,7 +186,7 @@ describe("estadoDoSetor no banco", () => {
       setorId: "inj",
       nome: "Injetora",
       dia: DIA,
-      versao: "2026-11-27:12",
+      versao: "2026-11-27:12~m270",
       situacao: "parado_sem_motivo",
       parada: { tipo: "parado_sem_motivo", desde: "2026-11-27T17:10:00.000Z" },
       lotesHoje: 1,
@@ -321,10 +321,20 @@ describe("parada no polling (SCRUM-47)", () => {
 
     // O estado do setor faz o mesmo.
     const e = await estadoDoSetor("inj", opcoes(AGORA));
-    expect(e.versao).toBe(`2026-11-27:13:${prazo}`);
+    expect(e.versao).toBe(`2026-11-27:13:${prazo}~m270`);
     expect(await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo - 1000)))).toEqual({ mudou: false });
     const eDepois = (await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo)))) as EstadoDoSetor;
     expect(eDepois.situacao).toBe("parado_sem_motivo");
+
+    // Meta nova (vigência do RH) sem subir setor_estado.versao: a consulta seguinte já traz a meta nova
+    // (SCRUM-52 CA2); OP nova muda a assinatura do Teste (SCRUM-59 CA4).
+    await pg.exec(`insert into meta_setor (id, setor_id, placas_dia, vigente_de) values ('${uuid()}', 'inj', 300, '${DIA}')`);
+    const comMeta = (await estadoDoSetorSeMudou("inj", e.versao, opcoes(new Date(prazo - 1000)))) as EstadoDoSetor;
+    expect(comMeta.config.meta).toBe(300);
+    expect(comMeta.versao).toBe(`2026-11-27:13:${prazo}~m300`);
+    const tes = await estadoDoSetor("tes", opcoes(AGORA));
+    expect(tes.versao.endsWith(`~m270o${tes.estoque?.opsAbertas}`)).toBe(true);
+    await pg.exec(`delete from meta_setor where setor_id = 'inj' and vigente_de = '${DIA}' and placas_dia = 300`);
   });
 
   it("pausa aberta deixa o setor pausado (com a categoria); o Não parou reinicia a contagem", async () => {

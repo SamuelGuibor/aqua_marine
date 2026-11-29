@@ -34,6 +34,7 @@ import {
   type Leitor,
   lerAtividade,
   lerMetasDoDia,
+  META_DO_DIA_PADRAO,
   metaDoDia,
   type ParadaDoSetor,
   paradaDoSetor,
@@ -407,8 +408,17 @@ export async function lerVersaoDoSetor(setorId: SetorId, db: Leitor): Promise<nu
 }
 
 /** Estoque físico por medida (Σ pacotes, nº de movimentos) e OP abertas. */
+/** OP em estado `aberta` ou `em_producao`, de qualquer medida (SCRUM-59). */
+async function lerOpsAbertas(db: Leitor): Promise<number> {
+  const [ops] = await db
+    .select({ n: count() })
+    .from(ordemProducao)
+    .where(inArray(ordemProducao.estado, ["aberta", "em_producao"]));
+  return Number(ops?.n ?? 0);
+}
+
 async function lerEstoque(db: Leitor): Promise<NonNullable<DadosDoSetor["estoque"]>> {
-  const [porMedida, [ops]] = await Promise.all([
+  const [porMedida, ops] = await Promise.all([
     db
       .select({
         medidaId: estoqueMovimento.medidaId,
@@ -417,14 +427,11 @@ async function lerEstoque(db: Leitor): Promise<NonNullable<DadosDoSetor["estoque
       })
       .from(estoqueMovimento)
       .groupBy(estoqueMovimento.medidaId),
-    db
-      .select({ n: count() })
-      .from(ordemProducao)
-      .where(inArray(ordemProducao.estado, ["aberta", "em_producao"])),
+    lerOpsAbertas(db),
   ]);
   return {
     porMedida: porMedida.map((l) => ({ ...l, pacotes: Number(l.pacotes), movimentos: Number(l.movimentos) })),
-    opsAbertas: Number(ops?.n ?? 0),
+    opsAbertas: ops,
   };
 }
 
@@ -658,10 +665,33 @@ export async function estadoDoSetorSeMudou(
   { agora = new Date(), db = dbLeitura(), config = configDoSetor }: OpcoesEstado = {},
 ): Promise<EstadoDoSetor | SemMudanca> {
   const dia = diaDe(agora);
-  const versao = await lerVersaoDoSetor(setorId, db);
-  if (versaoAindaVale(v, versaoDoSetor(dia, versao), agora)) return { mudou: false };
-  const dados = await lerDadosDoSetor(setorId, dia, versao, await config(setorId, dia), db);
-  return montarEstado(dados, agora);
+  // A meta (vigência nova pelo RH) e as OP abertas mudam sem subir a versão do setor: entram numa
+  // assinatura no fim da versão, lidas a cada consulta (duas consultas pequenas), e a meta sai daqui,
+  // não da configuração em cache (SCRUM-52 CA2, SCRUM-59 CA4).
+  const [versao, metas, ops] = await Promise.all([
+    lerVersaoDoSetor(setorId, db),
+    lerMetasDoDia(dia, db, [setorId]),
+    setorId === "tes" ? lerOpsAbertas(db) : Promise.resolve(null),
+  ]);
+  const meta = metas[setorId] ?? META_DO_DIA_PADRAO;
+  const assinatura = assinaturaDoEstado(meta, ops);
+  const [vBase, vAssinatura] = separarAssinatura(v);
+  if (vAssinatura === assinatura && versaoAindaVale(vBase, versaoDoSetor(dia, versao), agora)) return { mudou: false };
+  const cfg = { ...(await config(setorId, dia)), meta };
+  const estado = montarEstado(await lerDadosDoSetor(setorId, dia, versao, cfg, db), agora);
+  return { ...estado, versao: `${estado.versao}~${assinatura}` };
+}
+
+/** `m<meta>` e, no Teste, `o<OP abertas>`: o que muda a tela sem subir `setor_estado.versao`. */
+export function assinaturaDoEstado(meta: number, opsAbertas: number | null): string {
+  return opsAbertas === null ? `m${meta}` : `m${meta}o${opsAbertas}`;
+}
+
+/** `dia:n[:prazo]~assinatura` → [`dia:n[:prazo]`, assinatura]; sem `~`, assinatura nula. */
+export function separarAssinatura(v: string | null | undefined): [string | null, string | null] {
+  if (!v) return [null, null];
+  const i = v.lastIndexOf("~");
+  return i < 0 ? [v, null] : [v.slice(0, i), v.slice(i + 1)];
 }
 
 /** Estado do setor agora ("hoje" = dia civil em America/Sao_Paulo). */
