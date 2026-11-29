@@ -5,7 +5,7 @@ import { and, eq, isNull, lt, sql } from "drizzle-orm";
 
 import { registrarAcao, type Ator } from "../auditoria/registrar-acao";
 import type { Banco, Tx } from "../auth/banco";
-import { tagsDoDia } from "../cache/tags";
+import { tagPausas, tagsDoDia } from "../cache/tags";
 import { jornada, lote, registroProducao, vProducaoDia } from "../db/schema";
 import { fecharLote, type Lote } from "./lotes";
 import { SEM_PRODUCAO, type TipoRegistro, valorDoSetor } from "./producao";
@@ -247,6 +247,8 @@ export async function fecharDiasAbertos(
     if (!feito) continue;
     fechados.push(feito);
     for (const tag of tagsDoDia(setorId, j.dia)) invalidar.add(tag);
+    // A pausa aberta do dia fecha junto (`fechamento_dia`): RH · Pausas guarda os dias fechados (SCRUM-77).
+    invalidar.add(tagPausas(j.dia));
   }
   return { fechados, invalidar: [...invalidar] };
 }

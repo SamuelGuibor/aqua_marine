@@ -232,6 +232,176 @@ export const TELAS = {
     naoRola: ["pc", "tablet-h", "tablet-v"],
     excecoesDeToque: [],
   },
+  // [tela: historicos]
+  // Históricos (SCRUM-63, 64, 65), quadros Tela-HistInjetora/HistMontagem/HistTeste-*. Casca "miolo que rola": em pc,
+  // tablet-h e tablet-v a página não rola (cabeçalho, filtros e resumo parados; só a lista de dias rola).
+  "hist-injetora": {
+    estados: ["padrao", "medida-3m", "medida-sem-dia", "sem-dias", "hoje", "exportado", "fechado", "carregando", "erro"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [
+      {
+        seletor: '[data-alvo="medida-do-dia"]',
+        motivo: "Segmentado `Por medida` do dia com 44 px em todas as larguras (tabela por largura do SCRUM-63).",
+      },
+    ],
+  },
+  "hist-montagem": {
+    estados: ["padrao", "alerta", "lancado-rh", "medida-3m", "sem-revisar", "medida-sem-dia", "exportado", "carregando", "erro"],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [],
+  },
+  "hist-teste": {
+    estados: [
+      "padrao",
+      "30-dias",
+      "busca-sexta",
+      "busca-21",
+      "busca-sem-achado",
+      "hoje",
+      "mes-com-hoje",
+      "medida-3m",
+      "medida-sem-dia",
+      "exportado",
+      "carregando",
+      "erro",
+    ],
+    naoRola: ["pc", "tablet-h", "tablet-v"],
+    excecoesDeToque: [
+      {
+        seletor: '[data-alvo="limpar-busca"]',
+        motivo: "Botão × da busca com 44×44 em todas as larguras, dentro do campo de 58 px (tabela por largura do SCRUM-65).",
+      },
+    ],
+  },
+  // RH (SCRUM-15 em diante). Cada tela entra logo abaixo da sua marca. A página do RH rola em todas as janelas.
+  // [tela: rh-navegacao]
+  // Barra do RH (SCRUM-66) com o miolo provisório de cada aba (estado = aba ativa).
+  "rh-navegacao": {
+    estados: ["agora", "desempenho", "pedidos", "pausas"],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-agora]
+  // RH · Agora (SCRUM-67 e SCRUM-68), quadros RH2-Agora-*. A página rola na vertical em todas as janelas.
+  "rh-agora": {
+    estados: [
+      "padrao",
+      "sem-producao",
+      "medida-2",
+      "medida-3",
+      "meta-batida",
+      "metas-diferentes",
+      "dica",
+      "folha",
+      "sem-atualizar",
+      "carregando",
+      "erro",
+      "limite",
+      "foco-inj",
+      "foco-mon",
+      "foco-tes",
+      "foco-mon-3m",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-desempenho]
+  // RH · Desempenho (SCRUM-70 a 73), quadros RH2-Desempenho-*. A página rola na vertical em todas as janelas.
+  "rh-desempenho": {
+    estados: [
+      "padrao",
+      "sete-dias",
+      "medida-3",
+      "setor-mon",
+      "operadora",
+      "mais-filtros",
+      "folha",
+      "dica",
+      "hoje",
+      "trimestre",
+      "vazio",
+      "carregando",
+      "erro",
+      "mes-cheio",
+      "dia-0911",
+      "origem-adm",
+      "aba-operadoras",
+      "registro-inj",
+      "registro-mon",
+      "registro-tes",
+      "registro-vazio",
+      "registro-corrigido",
+      "registro-rh",
+      "registro-carregando",
+      "registro-revisar",
+      "corrigir",
+      "corrigir-erro",
+      "lancar",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-pedidos]
+  // RH · Pedidos e estoque (SCRUM-74, 75 e 76), quadros RH2-Pedidos-*. A página rola em todas as janelas; com a OP
+  // aberta (ou um formulário) o painel rola por dentro e a página de trás continua do tamanho dela.
+  "rh-pedidos": {
+    estados: [
+      "padrao",
+      "medida-3",
+      "medida-4",
+      "dica",
+      "folha",
+      "op-aberta",
+      "expedir",
+      "nova-op",
+      "editar-op",
+      "minimos",
+      "ajuste",
+      "varias-ops",
+      "op-parcial",
+      "busca-vazia",
+      "aba-abertas",
+      "vazio",
+      "carregando",
+      "erro",
+      "limite",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-pausas]
+  // RH · Pausas (SCRUM-77, 78, 79), quadros RH2-Pausas-*. A página rola em todas as janelas; os painéis
+  // (Classificar, Motivos e regras) rolam por dentro.
+  "rh-pausas": {
+    estados: [
+      "padrao",
+      "ontem",
+      "mes",
+      "montagem",
+      "ontem-montagem",
+      "motivo-manutencao",
+      "vazio",
+      "dica",
+      "folha",
+      "parado-sem-motivo",
+      "carregando",
+      "erro",
+      "limite",
+      "classificar",
+      "classificar-manutencao",
+      "classificar-pronto",
+      "reclassificar",
+      "motivos",
+      "motivos-montagem",
+      "motivos-teste",
+      "motivos-rascunho",
+      "regras-salvas",
+    ],
+    // Com um painel aberto a página de trás não rola (html com overflow hidden, conferido em rh-pausas.larguras.ts);
+    // a medida da conferência geral é a altura do documento, que continua a da página.
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;

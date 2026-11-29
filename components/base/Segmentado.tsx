@@ -31,6 +31,10 @@ export type SegmentadoProps = {
   altura?: 40 | 44 | 48 | "toque";
   /** Ocupa a largura toda, botões de largura igual. */
   larguraTotal?: boolean;
+  /** Fonte das opções (padrão 15; os Históricos usam 16). */
+  texto?: 15 | 16;
+  /** "compacto": respiro lateral de 6 px no celular (5 medidas cabem em 390), 16 do tablet para cima. */
+  espaco?: "normal" | "compacto";
   className?: string;
 };
 
@@ -61,6 +65,8 @@ export function Segmentado({
   valorPadrao,
   altura = "toque",
   larguraTotal,
+  texto = 15,
+  espaco = "normal",
   className,
 }: SegmentadoProps) {
   return (
@@ -85,7 +91,9 @@ export function Segmentado({
             aria-label={opcao.titulo}
             title={opcao.titulo}
             className={clsx(
-              "inline-flex min-w-[52px] items-center justify-center whitespace-nowrap rounded-10 px-4 text-15 font-semibold",
+              "inline-flex min-w-[52px] items-center justify-center whitespace-nowrap rounded-10 font-semibold",
+              texto === 16 ? "text-16" : "text-15",
+              espaco === "compacto" ? "px-1.5 tablet:px-4" : "px-4",
               ALTURA_MINIMA[altura],
               larguraTotal ? "flex-1" : "shrink-0",
               ativa

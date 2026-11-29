@@ -5,6 +5,7 @@ import { revalidateTag } from "next/cache";
 import { connection } from "next/server";
 
 import { cronAutorizado } from "@/lib/auth/cron";
+import { perfilDaInvalidacao } from "@/lib/cache/tags";
 import type { Banco } from "@/lib/auth/banco";
 import { comPool } from "@/lib/db/cliente";
 import { fecharDiasAbertos } from "@/lib/dominio/jornada";
@@ -19,6 +20,6 @@ export async function GET(req: Request) {
 
   const { fechados, invalidar } = await comPool((banco) => fecharDiasAbertos(banco as Banco));
   // Os números do dia não mudam; muda a situação ("Dia fechado") nas leituras em cache.
-  for (const tag of invalidar) revalidateTag(tag, "max");
+  for (const tag of invalidar) revalidateTag(tag, perfilDaInvalidacao(tag));
   return Response.json({ fechados }, { headers: SEM_CACHE });
 }

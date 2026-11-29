@@ -34,6 +34,29 @@ import { GaleriaMesas, GaleriaMontagem } from "@/components/vistas/GaleriaMontag
 import { montagem } from "@/lib/exemplos/montagem";
 // [importa: mesas]
 import { mesas } from "@/lib/exemplos/mesas";
+// [importa: historicos]
+import { VistaHistInjetora } from "@/components/vistas/VistaHistInjetora";
+import { VistaHistMontagem } from "@/components/vistas/VistaHistMontagem";
+import { histInjetora } from "@/lib/exemplos/historico";
+import { histMontagem } from "@/lib/exemplos/hist-montagem";
+import { VistaHistTeste } from "@/components/vistas/VistaHistTeste";
+import { histTeste } from "@/lib/exemplos/hist-teste";
+// RH (SCRUM-15 em diante): importações de cada tela abaixo da sua marca.
+// [importa: rh-navegacao]
+import { VistaNavegacaoRH } from "@/components/vistas/VistaNavegacaoRH";
+import { rhNavegacao } from "@/lib/exemplos/rh-navegacao";
+// [importa: rh-agora]
+import { GaleriaAgora } from "@/components/vistas/GaleriaAgora";
+import { rhAgora } from "@/lib/exemplos/rh-agora";
+// [importa: rh-desempenho]
+import { GaleriaDesempenho } from "@/components/vistas/GaleriaDesempenho";
+import { rhDesempenho } from "@/lib/exemplos/rh-desempenho";
+// [importa: rh-pedidos]
+import { GaleriaPedidos } from "@/components/vistas/GaleriaPedidos";
+import { rhPedidos } from "@/lib/exemplos/rh-pedidos";
+// [importa: rh-pausas]
+import { GaleriaPausas } from "@/components/vistas/GaleriaPausas";
+import { rhPausas } from "@/lib/exemplos/rh-pausas";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -93,4 +116,26 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   montagem: (estado) => <GaleriaMontagem key={estado} {...montagem[estado as EstadoDe<"montagem">]} />,
   // [vista: mesas]
   mesas: (estado) => <GaleriaMesas key={estado} {...mesas[estado as EstadoDe<"mesas">]} />,
+  // [vista: historicos]
+  // key: trocar de estado recomeça o dia aberto, a busca e a mensagem de arquivo gerado.
+  "hist-injetora": (estado) => <VistaHistInjetora key={estado} {...histInjetora[estado as EstadoDe<"hist-injetora">]} />,
+  "hist-montagem": (estado) => <VistaHistMontagem key={estado} {...histMontagem[estado as EstadoDe<"hist-montagem">]} />,
+  "hist-teste": (estado) => <VistaHistTeste key={estado} {...histTeste[estado as EstadoDe<"hist-teste">]} />,
+  // RH (SCRUM-15 em diante).
+  // [vista: rh-navegacao]
+  "rh-navegacao": comExemplos(VistaNavegacaoRH, rhNavegacao),
+  // [vista: rh-agora]
+  // key: trocar de estado recomeça o filtro, o foco, a folha e a dica.
+  "rh-agora": (estado) => <GaleriaAgora key={estado} {...rhAgora[estado as EstadoDe<"rh-agora">]} />,
+  // [vista: rh-desempenho]
+  // key: trocar de estado recomeça os filtros, a folha, a caixa e a dica.
+  "rh-desempenho": (estado) => (
+    <GaleriaDesempenho key={estado} {...rhDesempenho[estado as EstadoDe<"rh-desempenho">]} />
+  ),
+  // [vista: rh-pedidos]
+  // key: trocar de estado recomeça o filtro, a OP aberta, os painéis, a busca e a dica.
+  "rh-pedidos": (estado) => <GaleriaPedidos key={estado} {...rhPedidos[estado as EstadoDe<"rh-pedidos">]} />,
+  // [vista: rh-pausas]
+  // key: trocar de estado recomeça os filtros, a folha, a dica e os painéis.
+  "rh-pausas": (estado) => <GaleriaPausas key={estado} {...rhPausas[estado as EstadoDe<"rh-pausas">]} />,
 };

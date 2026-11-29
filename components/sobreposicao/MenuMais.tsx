@@ -24,10 +24,12 @@ export type MenuMaisProps = {
   itens: readonly ItemMenu[];
   /** Nome do botão para o leitor de tela. */
   rotulo?: string;
+  /** Nome do menu aberto (padrão: o mesmo do botão), ex.: "Mais opções". */
+  rotuloMenu?: string;
   className?: string;
 };
 
-export function MenuMais({ itens, rotulo = "Mais ações", className }: MenuMaisProps) {
+export function MenuMais({ itens, rotulo = "Mais ações", rotuloMenu, className }: MenuMaisProps) {
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
@@ -86,7 +88,7 @@ export function MenuMais({ itens, rotulo = "Mais ações", className }: MenuMais
         <div
           id={idMenu}
           role="menu"
-          aria-label={rotulo}
+          aria-label={rotuloMenu ?? rotulo}
           className="absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[210px] flex-col rounded-14 border border-borda-controle bg-cartao p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.5)]"
         >
           {itens.map((item) =>

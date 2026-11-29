@@ -33,6 +33,7 @@ export const NOME_DA_ACAO = {
   "pausa.classificada": { texto: "Pausa classificada", grupo: "pausas" },
   "pausa.regra_alterada": { texto: "Regra de pausa alterada", grupo: "pausas" },
   "motivo.criado": { texto: "Motivo de pausa criado", grupo: "pausas" },
+  "motivo.desativado": { texto: "Motivo de pausa desativado", grupo: "pausas" },
   "mesa.operadora_alterada": { texto: "Operadora da mesa trocada", grupo: "producao" },
   "mesa.medida_alterada": { texto: "Medida da mesa trocada", grupo: "producao" },
   "mesa.criada": { texto: "Mesa criada", grupo: "producao" },
@@ -40,6 +41,7 @@ export const NOME_DA_ACAO = {
   "operadora.removida": { texto: "Operadora removida", grupo: "producao" },
   "jornada.fechada": { texto: "Dia fechado", grupo: "producao" },
   "jornada.reaberta": { texto: "Dia reaberto", grupo: "producao" },
+  "jornada.revisada": { texto: "Fechamento com zero revisado", grupo: "producao" },
   "lote.fechado": { texto: "Lote fechado", grupo: "producao" },
   "op.criada": { texto: "Ordem de produção criada", grupo: "estoque" },
   "op.expedida": { texto: "Ordem de produção expedida", grupo: "estoque" },
@@ -54,6 +56,8 @@ export const NOME_DA_ACAO = {
   "login.sucesso": { texto: "Entrou no sistema", grupo: "acesso" },
   "login.recusado": { texto: "Senha recusada", grupo: "acesso" },
   "login.saida": { texto: "Saiu do sistema", grupo: "acesso" },
+  "op.editada": { texto: "Ordem de produção editada", grupo: "estoque" },
+  "op.cancelada": { texto: "Ordem de produção cancelada", grupo: "estoque" },
 } as const satisfies Record<Acao, NomeDaAcao>;
 
 export function ehAcao(texto: string): texto is Acao {

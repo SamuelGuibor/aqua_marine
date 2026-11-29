@@ -199,7 +199,7 @@ describe("fechamento automático (CA5, CA6)", () => {
     expect(fechados).toEqual([
       { setorId: "inj", dia: ONTEM, fechadaEm: "2026-11-27T02:50:00.000Z", comZero: false },
     ]);
-    expect(invalidar).toEqual(["dia:inj:2026-11-26", "mes:inj:2026-11"]);
+    expect(invalidar).toEqual(["dia:inj:2026-11-26", "mes:inj:2026-11", "pausas:2026-11-26"]);
     expect(await jornada("inj", ONTEM)).toMatchObject({
       fechamento: "automatico",
       fechada_em: new Date("2026-11-27T02:50:00Z"),
