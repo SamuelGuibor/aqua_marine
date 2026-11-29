@@ -96,3 +96,22 @@
     min-height: 132px;
   }
 }
+
+/*
+ * Ponto "ao vivo" do RH · Agora (SCRUM-67): o halo verde que cresce e some a cada 2 s, como no protótipo.
+ * Some com prefers-reduced-motion (regra geral do @layer base).
+ */
+@keyframes pulso-ao-vivo {
+  0% {
+    box-shadow: 0 0 0 0 theme("colors.boa.pulso");
+  }
+  70% {
+    box-shadow: 0 0 0 7px theme("colors.boa.pulso-fim");
+  }
+  100% {
+    box-shadow: 0 0 0 0 theme("colors.boa.pulso-fim");
+  }
+}
+.pulso-ao-vivo {
+  animation: pulso-ao-vivo 2s infinite;
+}

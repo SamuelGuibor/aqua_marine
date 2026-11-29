@@ -15,6 +15,16 @@ export type AoVivo<T> = { dados: T | null; erro: boolean; carregando: boolean };
 export type AoVivoComRecarga<T> = AoVivo<T> & {
   /** Consulta na hora (depois de uma escrita), sem esperar o intervalo. */
   recarregar: () => void;
+  /**
+   * Hora (ISO, relógio do aparelho) da última consulta que deu certo, com ou sem mudança. Só com
+   * `{ marcarLeitura: true }` (RH · Agora, "atualizado 09:49:57"); sem a opção fica `null`.
+   */
+  ultimaLeituraEm: string | null;
+};
+
+export type OpcoesAoVivo = {
+  /** Guarda a hora de cada consulta que deu certo (redesenha a cada consulta). */
+  marcarLeitura?: boolean;
 };
 
 /** `url` com `v=<versao>` (sem versão, a própria `url`). */
@@ -53,12 +63,18 @@ const escondida = () => document.visibilityState === "hidden";
  * `inicial`: dados já lidos pelo servidor na renderização da página (sem esqueleto na primeira pintura).
  * A primeira consulta sai na hora mesmo assim (sem `?v=`), para não depender da idade da página.
  */
-export function useAoVivo<T>(url: string, intervaloMs: number, inicial?: T | null): AoVivoComRecarga<T> {
-  const [estado, setEstado] = useState<AoVivo<T> & { url: string }>(() => ({
+export function useAoVivo<T>(
+  url: string,
+  intervaloMs: number,
+  inicial?: T | null,
+  { marcarLeitura = false }: OpcoesAoVivo = {},
+): AoVivoComRecarga<T> {
+  const [estado, setEstado] = useState<AoVivo<T> & { url: string; lidoEm: string | null }>(() => ({
     url,
     dados: inicial ?? null,
     erro: false,
     carregando: inicial == null,
+    lidoEm: null,
   }));
   const consultarAgora = useRef<() => void>(() => {});
   const recarregar = useCallback(() => consultarAgora.current(), []);
@@ -89,12 +105,15 @@ export function useAoVivo<T>(url: string, intervaloMs: number, inicial?: T | nul
         if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
         const lida = lerResposta<T>(await resposta.json());
         if (!vivo) return;
+        const lidoEm = marcarLeitura ? new Date().toISOString() : null;
         if (lida.mudou) {
           versao = versaoDe(lida.dados);
           ultimaMudanca = Date.now();
-          setEstado({ url, dados: lida.dados, erro: false, carregando: false });
+          setEstado({ url, dados: lida.dados, erro: false, carregando: false, lidoEm });
         } else {
-          setEstado((e) => (e.erro || e.carregando ? { ...e, erro: false, carregando: false } : e));
+          setEstado((e) =>
+            e.erro || e.carregando || lidoEm ? { ...e, erro: false, carregando: false, lidoEm: lidoEm ?? e.lidoEm } : e,
+          );
         }
       } catch {
         // Cancelada (aba escondida ou tela saiu): não é erro. Senão, mantém os últimos dados.
@@ -102,7 +121,7 @@ export function useAoVivo<T>(url: string, intervaloMs: number, inicial?: T | nul
           setEstado((e) =>
             e.url === url
               ? { ...e, erro: true, carregando: false }
-              : { url, dados: null, erro: true, carregando: false },
+              : { url, dados: null, erro: true, carregando: false, lidoEm: null },
           );
         }
       } finally {
@@ -139,9 +158,15 @@ export function useAoVivo<T>(url: string, intervaloMs: number, inicial?: T | nul
       emCurso?.abort();
       document.removeEventListener("visibilitychange", aoMudarVisibilidade);
     };
-  }, [url, intervaloMs]);
+  }, [url, intervaloMs, marcarLeitura]);
 
   // Trocou de URL: até a primeira resposta dela, nada dos dados da anterior.
-  if (estado.url !== url) return { dados: null, erro: false, carregando: true, recarregar };
-  return { dados: estado.dados, erro: estado.erro, carregando: estado.carregando, recarregar };
+  if (estado.url !== url) return { dados: null, erro: false, carregando: true, recarregar, ultimaLeituraEm: null };
+  return {
+    dados: estado.dados,
+    erro: estado.erro,
+    carregando: estado.carregando,
+    recarregar,
+    ultimaLeituraEm: estado.lidoEm,
+  };
 }

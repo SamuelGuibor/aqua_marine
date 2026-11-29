@@ -41,6 +41,13 @@ import { histInjetora } from "@/lib/exemplos/historico";
 import { histMontagem } from "@/lib/exemplos/hist-montagem";
 import { VistaHistTeste } from "@/components/vistas/VistaHistTeste";
 import { histTeste } from "@/lib/exemplos/hist-teste";
+// RH (SCRUM-15 em diante): importações de cada tela abaixo da sua marca.
+// [importa: rh-navegacao]
+import { VistaNavegacaoRH } from "@/components/vistas/VistaNavegacaoRH";
+import { rhNavegacao } from "@/lib/exemplos/rh-navegacao";
+// [importa: rh-agora]
+import { GaleriaAgora } from "@/components/vistas/GaleriaAgora";
+import { rhAgora } from "@/lib/exemplos/rh-agora";
 
 type Montar = (estado: string) => ReactNode;
 
@@ -105,4 +112,10 @@ export const VISTAS: Record<NomeDeTela, Montar> = {
   "hist-injetora": (estado) => <VistaHistInjetora key={estado} {...histInjetora[estado as EstadoDe<"hist-injetora">]} />,
   "hist-montagem": (estado) => <VistaHistMontagem key={estado} {...histMontagem[estado as EstadoDe<"hist-montagem">]} />,
   "hist-teste": (estado) => <VistaHistTeste key={estado} {...histTeste[estado as EstadoDe<"hist-teste">]} />,
+  // RH (SCRUM-15 em diante).
+  // [vista: rh-navegacao]
+  "rh-navegacao": comExemplos(VistaNavegacaoRH, rhNavegacao),
+  // [vista: rh-agora]
+  // key: trocar de estado recomeça o filtro, o foco, a folha e a dica.
+  "rh-agora": (estado) => <GaleriaAgora key={estado} {...rhAgora[estado as EstadoDe<"rh-agora">]} />,
 };

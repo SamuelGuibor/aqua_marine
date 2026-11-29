@@ -58,24 +58,29 @@ export function useSobreposicaoNaUrl(chave: string, valor?: string) {
   const [atual] = useParametroUrl(chave);
   const aberta = valor === undefined ? atual !== null : atual === valor;
 
-  const abrir = useCallback(
-    (v?: string) => {
-      const novo = v ?? valor ?? "1";
-      const busca = new URLSearchParams(window.location.search);
-      if (busca.get(chave) === novo) return;
-      // Trocar de um detalhe para outro (outro registro) não empilha mais uma entrada.
-      const jaAberta = busca.get(chave) !== null && marcaDoHistorico() === chave;
-      gravarParametros({ [chave]: novo }, jaAberta ? "replace" : "push", jaAberta ? undefined : chave);
-    },
-    [chave, valor],
-  );
+  const abrir = useCallback((v?: string) => abrirSobreposicaoNaUrl(chave, v ?? valor ?? "1"), [chave, valor]);
 
-  const fechar = useCallback(() => {
-    if (new URLSearchParams(window.location.search).get(chave) === null) return;
-    // Entrada criada pelo abrir desta página: voltar fecha e deixa o histórico como estava.
-    if (marcaDoHistorico() === chave) window.history.back();
-    else gravarParametros({ [chave]: null }, "replace");
-  }, [chave]);
+  const fechar = useCallback(() => fecharSobreposicaoNaUrl(chave), [chave]);
 
   return { aberta, valor: atual, abrir, fechar };
+}
+
+/**
+ * O `abrir` do `useSobreposicaoNaUrl`, sem hook (para quem não lê a URL, como a barra do RH, SCRUM-66): grava
+ * `?chave=valor` com uma entrada no histórico; trocar de valor com ela já aberta não empilha outra.
+ */
+export function abrirSobreposicaoNaUrl(chave: string, valor: string) {
+  const busca = new URLSearchParams(window.location.search);
+  if (busca.get(chave) === valor) return;
+  // Trocar de um detalhe para outro (outro registro) não empilha mais uma entrada.
+  const jaAberta = busca.get(chave) !== null && marcaDoHistorico() === chave;
+  gravarParametros({ [chave]: valor }, jaAberta ? "replace" : "push", jaAberta ? undefined : chave);
+}
+
+/** O `fechar` do `useSobreposicaoNaUrl`, sem hook. */
+export function fecharSobreposicaoNaUrl(chave: string) {
+  if (new URLSearchParams(window.location.search).get(chave) === null) return;
+  // Entrada criada pelo abrir desta página: voltar fecha e deixa o histórico como estava.
+  if (marcaDoHistorico() === chave) window.history.back();
+  else gravarParametros({ [chave]: null }, "replace");
 }

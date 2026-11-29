@@ -273,6 +273,38 @@ export const TELAS = {
       },
     ],
   },
+  // RH (SCRUM-15 em diante). Cada tela entra logo abaixo da sua marca. A página do RH rola em todas as janelas.
+  // [tela: rh-navegacao]
+  // Barra do RH (SCRUM-66) com o miolo provisório de cada aba (estado = aba ativa).
+  "rh-navegacao": {
+    estados: ["agora", "desempenho", "pedidos", "pausas"],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
+  // [tela: rh-agora]
+  // RH · Agora (SCRUM-67 e SCRUM-68), quadros RH2-Agora-*. A página rola na vertical em todas as janelas.
+  "rh-agora": {
+    estados: [
+      "padrao",
+      "sem-producao",
+      "medida-2",
+      "medida-3",
+      "meta-batida",
+      "metas-diferentes",
+      "dica",
+      "folha",
+      "sem-atualizar",
+      "carregando",
+      "erro",
+      "limite",
+      "foco-inj",
+      "foco-mon",
+      "foco-tes",
+      "foco-mon-3m",
+    ],
+    naoRola: [],
+    excecoesDeToque: [],
+  },
 } as const satisfies Record<string, Tela>;
 
 export type NomeDeTela = keyof typeof TELAS;
