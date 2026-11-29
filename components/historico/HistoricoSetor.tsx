@@ -79,7 +79,16 @@ export type HistoricoSetorProps = {
 
 type Mensagem = { texto: string; ok: boolean; chave: string };
 
-export function HistoricoSetor({
+/**
+ * Trocar de período vai por `<Link>`, que mantém o componente montado (a chave do segmento não inclui `?periodo=`):
+ * a chave com o período remonta o miolo e zera o que fica só no aparelho — a busca digitada (SCRUM-65 CA4), a
+ * mensagem do arquivo e o dia aberto. Trocar a medida mantém (a busca segue no link).
+ */
+export function HistoricoSetor(props: HistoricoSetorProps) {
+  return <MioloDoHistorico key={props.periodo} {...props} />;
+}
+
+function MioloDoHistorico({
   setor,
   caminho,
   hrefVoltar,
