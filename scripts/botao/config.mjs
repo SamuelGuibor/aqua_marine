@@ -59,6 +59,9 @@ export function conferirEndereco(digitado) {
   return { url: url.origin };
 }
 
+/** Um endereço de Preview: outro `.vercel.app` que não o de produção. */
+export const ehPreview = (url) => url !== SERVIDOR_PADRAO && new URL(url).hostname.endsWith(".vercel.app");
+
 export const tokenTemFormato = (token) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[1-9]\d{0,8}\.[A-Za-z0-9_-]{43}$/.test(token);
 
@@ -67,6 +70,7 @@ export function conferirPino(digitado, uso) {
   const texto = String(digitado).trim();
   const pino = /^\d{1,2}$/.test(texto) ? Number(texto) : -1;
   if (pino < 0 || pino > 39) return { erro: "O pino é um número de 0 a 39." };
+  if ([20, 24, 28, 29, 30, 31].includes(pino)) return { erro: "Este pino não existe na placa: escolha outro." };
   if (pino >= 6 && pino <= 11) return { erro: "Os pinos 6 a 11 são da memória da placa: escolha outro." };
   if (pino >= 34) {
     return {

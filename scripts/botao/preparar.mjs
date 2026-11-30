@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   conferirEndereco,
   conferirPino,
+  ehPreview,
   explicarResposta,
   gerarConfig,
   lerConfig,
@@ -52,7 +53,13 @@ function abrirTeclado() {
       pronto();
     },
   });
-  const rl = createInterface({ input: process.stdin, output: eco, terminal: Boolean(process.stdin.isTTY) });
+  const rl = createInterface({
+    input: process.stdin,
+    output: eco,
+    terminal: Boolean(process.stdin.isTTY),
+    // Sem histórico: a seta para cima traria de volta, à vista, a senha ou o token digitados antes.
+    historySize: 0,
+  });
   rl.on("SIGINT", () => process.exit(130));
   teclado = { rl, linhas: rl[Symbol.asyncIterator]() };
   return teclado;
@@ -65,7 +72,9 @@ function fecharTeclado() {
 }
 
 async function perguntar(pergunta, { escondida = false } = {}) {
-  const { linhas } = abrirTeclado();
+  const { rl, linhas } = abrirTeclado();
+  // Ao apagar, o readline redesenha a linha: precisa saber qual é a pergunta.
+  rl.setPrompt(pergunta);
   process.stdout.write(pergunta);
   escondendo = escondida;
   const { value, done } = await linhas.next();
@@ -195,10 +204,11 @@ async function configurar() {
   };
   valores.PINO_BOTAO = await perguntarAte("Pino do botão", { padrao: antes.PINO_BOTAO ?? 27, conferir: pino("botao") });
   valores.PINO_LED = await perguntarAte("Pino do LED", { padrao: antes.PINO_LED ?? 2, conferir: pino("led") });
-  valores.VERCEL_BYPASS = antes.VERCEL_BYPASS ?? "";
-  if (/-git-.*\.vercel\.app$/.test(valores.SERVIDOR_URL)) {
+  // O bypass é segredo do projeto na Vercel: só vai para um Preview, e o guardado só para o mesmo endereço.
+  valores.VERCEL_BYPASS = "";
+  if (ehPreview(valores.SERVIDOR_URL)) {
     valores.VERCEL_BYPASS = await perguntarAte("Preview da Vercel: Protection Bypass (não aparece; vazio se não tiver)", {
-      padrao: antes.VERCEL_BYPASS || undefined,
+      padrao: (antes.SERVIDOR_URL === valores.SERVIDOR_URL && antes.VERCEL_BYPASS) || undefined,
       escondida: true,
       conferir: (v) => ({ valor: v }),
     });

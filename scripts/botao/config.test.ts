@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { gerarTokenDoBotao } from "../../lib/auth/token-botao";
-import { conferirEndereco, conferirPino, explicarResposta, gerarConfig, lerConfig, textoEmC, tokenTemFormato } from "./config.mjs";
+import {
+  conferirEndereco,
+  conferirPino,
+  ehPreview,
+  explicarResposta,
+  gerarConfig,
+  lerConfig,
+  SERVIDOR_PADRAO,
+  textoEmC,
+  tokenTemFormato,
+} from "./config.mjs";
 
 const MODELO = readFileSync("firmware/botao-esp32/include/config.example.h", "utf8");
 const TOKEN = gerarTokenDoBotao("3f0c8a51-6d2e-4b7a-9c1f-0a5e7d93b214", 1, "segredo-so-de-teste-com-mais-de-32-caracteres");
@@ -58,9 +68,18 @@ describe("o que a pessoa digita", () => {
   it("pinos que não funcionam são recusados", () => {
     expect(conferirPino("27", "botao")).toEqual({ pino: 27 });
     expect(conferirPino("0", "botao")).toEqual({ pino: 0 });
-    for (const ruim of ["6", "11", "34", "39", "40", "-1", "D27", ""]) {
+    for (const ruim of ["6", "11", "20", "24", "28", "31", "34", "39", "40", "-1", "D27", ""]) {
       expect(conferirPino(ruim, "botao").erro).toBeTruthy();
     }
+  });
+});
+
+describe("bypass da Vercel", () => {
+  it("só se pergunta (e se manda) para um Preview", () => {
+    expect(ehPreview("https://aqua-marine-git-scrum-21-x.vercel.app")).toBe(true);
+    expect(ehPreview(SERVIDOR_PADRAO)).toBe(false);
+    expect(ehPreview("http://192.168.0.10:3000")).toBe(false);
+    expect(ehPreview("https://exemplo.com.br")).toBe(false);
   });
 });
 

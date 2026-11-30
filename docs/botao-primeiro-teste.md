@@ -4,9 +4,10 @@ Para configurar um botão num computador com Windows, com a placa ligada no USB,
 <https://aqua-marine-ivory.vercel.app>. Instalação nas mesas: [`botoes-esp32.md`](botoes-esp32.md). Fios, LED e erros:
 [`firmware/botao-esp32/README.md`](../firmware/botao-esp32/README.md).
 
-> **O banco é o de produção.** Cada aperto conta na produção do dia. Faça o teste fora do turno, com uma operadora de
-> teste, e desfaça no mesmo dia (passo 7). O −1 tira as placas, mas o dia fica aberto na Montagem, e um intervalo
-> maior que o do aviso de parada (15 min) entre dois apertos fica registrado como parada "Sem motivo".
+> **O banco é o de produção.** Cada aperto conta na produção do dia. De preferência, teste num **dia sem produção**,
+> com uma operadora de teste, e desfaça no mesmo dia (passo 7). O −1 tira as placas, mas não desfaz o resto: o dia da
+> Montagem fica aberto, e um aperto 15 min ou mais depois do último registro do dia grava uma parada "Sem motivo" desde
+> ele (antes do turno, a espera até a produção começar vira parada). Testando em dia com produção, avise o RH.
 
 ## 1. Uma vez só, em qualquer computador: o segredo dos tokens
 
@@ -120,10 +121,13 @@ Deixe a Montagem aberta (<https://aqua-marine-ivory.vercel.app/fabrica/montagem>
 
 ## 7. Desfazer o teste (no mesmo dia)
 
-1. Na Montagem, toque em **−1** na mesa 1 até o número voltar ao que era antes do teste.
-2. Em Mesas, devolva a operadora e o tamanho anotados e remova a operadora `TESTE`.
-3. Admin › Tablets › `Tablet de teste` › **Desvincular este tablet**.
-4. Mantenha o botão para a instalação, ou **Desativar** se ele não for usado ainda.
+Nesta ordem, para nenhum aperto depois cair na operadora de verdade:
+
+1. Espere o LED ficar **aceso direto** (nada guardado) e **tire a placa da tomada**.
+2. Admin › Botões ESP32 › `Botão de teste` › **Editar nome ou mesa** › Mesa: **Sem mesa** › Salvar.
+3. Na Montagem, toque em **−1** na mesa 1 até o número voltar ao que era antes do teste.
+4. Em Mesas, devolva a operadora e o tamanho anotados e remova a operadora `TESTE`.
+5. Admin › Tablets › `Tablet de teste` › **Desvincular este tablet**.
 
 ## Se der errado
 
@@ -134,5 +138,5 @@ Deixe a Montagem aberta (<https://aqua-marine-ivory.vercel.app/fabrica/montagem>
 | `404` | O deploy ainda não terminou, ou o endereço está errado. |
 | Nenhuma porta USB | Cabo de dados, outra porta USB, driver CP210x/CH340. |
 | `Failed to connect` ao gravar | Segure **BOOT** quando aparecer `Connecting...`. |
-| **Erro de compilação** | O firmware ainda não tinha sido compilado quando este guia foi escrito: copie a mensagem inteira e peça a correção. |
+| **Erro de compilação** | O firmware ainda não tinha sido compilado quando este guia foi escrito: copie a mensagem e peça a correção. Antes de enviar, apague senha do Wi-Fi e token, se alguma linha do `config.h` aparecer nela. |
 | `[wifi] tentando conectar...` sem parar | Senha, rede só de 5 GHz, ou rede com tela de login. |
