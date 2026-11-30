@@ -8,6 +8,8 @@ A ligação dos fios, a configuração e a gravação do aparelho estão em
 > tiver operadora e tamanho). Teste **antes do turno** ou com uma **operadora de teste** nas mesas, e compense no fim
 > (seção 7). Nunca escreva token nem senha de Wi-Fi neste documento, em card ou em commit.
 
+Para o primeiro teste de um botão num computador, siga [`botao-primeiro-teste.md`](botao-primeiro-teste.md).
+
 ## 1. Preparar o sistema (uma vez)
 
 1. Gere o segredo dos tokens (na sua máquina; não cole em chat):

@@ -1,5 +1,8 @@
 # Botão ESP32 das mesas da Montagem
 
+**Atalho:** na raiz do projeto, `node scripts/botao/preparar.mjs` configura, testa, grava e abre o monitor; o passo a
+passo está em [`docs/botao-primeiro-teste.md`](../../docs/botao-primeiro-teste.md).
+
 Um ESP32 por mesa, com um botão físico. Cada aperto vira um pulso em `POST /api/pulsos`; o sistema soma uma placa na
 mesa em que o botão está cadastrado. Sem Wi-Fi, os apertos ficam guardados e sobem quando a rede volta.
 
