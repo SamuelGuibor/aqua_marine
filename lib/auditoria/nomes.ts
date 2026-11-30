@@ -4,13 +4,14 @@
 import { ACOES, type Acao } from "./acoes";
 
 /** Grupos do filtro "tipo de ação", na ordem da tela. */
-export const GRUPOS = ["acesso", "tablets", "producao", "metas", "pausas", "estoque", "usuarios"] as const;
+export const GRUPOS = ["acesso", "tablets", "botoes", "producao", "metas", "pausas", "estoque", "usuarios"] as const;
 
 export type GrupoAcao = (typeof GRUPOS)[number];
 
 export const NOME_DO_GRUPO: Record<GrupoAcao, string> = {
   acesso: "Acesso",
   tablets: "Tablets",
+  botoes: "Botões ESP32",
   producao: "Produção",
   metas: "Metas",
   pausas: "Pausas",
@@ -58,6 +59,11 @@ export const NOME_DA_ACAO = {
   "login.saida": { texto: "Saiu do sistema", grupo: "acesso" },
   "op.editada": { texto: "Ordem de produção editada", grupo: "estoque" },
   "op.cancelada": { texto: "Ordem de produção cancelada", grupo: "estoque" },
+  "botao.criado": { texto: "Botão cadastrado", grupo: "botoes" },
+  "botao.editado": { texto: "Botão editado", grupo: "botoes" },
+  "botao.token_gerado": { texto: "Novo token do botão gerado", grupo: "botoes" },
+  "botao.desativado": { texto: "Botão desativado", grupo: "botoes" },
+  "botao.reativado": { texto: "Botão reativado", grupo: "botoes" },
 } as const satisfies Record<Acao, NomeDaAcao>;
 
 export function ehAcao(texto: string): texto is Acao {
@@ -87,6 +93,7 @@ export function acoesDoGrupo(grupo: GrupoAcao): Acao[] {
 /** Nome do tipo de item afetado (coluna `entidade`), quando não há nome próprio para mostrar. */
 export const NOME_DA_ENTIDADE: Record<string, string> = {
   tablet: "Tablet",
+  botao_esp32: "Botão ESP32",
   usuario: "Usuário",
   mesa: "Mesa",
   operadora: "Operadora",
@@ -130,6 +137,9 @@ export const NOME_DO_CAMPO: Record<string, string> = {
   meta: "Meta",
   valor: "Valor",
   idem: "Chave do toque",
+  mesa: "Mesa",
+  porta: "Porta",
+  chave: "Versão da chave do botão",
 };
 
 const SETOR: Record<string, string> = { inj: "Injetora", mon: "Montagem", tes: "Teste & Embalagem" };

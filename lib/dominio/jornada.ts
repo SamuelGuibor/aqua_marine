@@ -59,16 +59,25 @@ export async function jornadaDoDia(tx: Tx, setorId: SetorId, dia: string): Promi
 /**
  * A jornada do dia, criada se ainda não existe. Com `registro` (um toque de produção):
  * - `aberta_em` vira a hora do primeiro registro;
+ * - a jornada criada aqui leva a `origem` de quem abriu (`tablet`, ou `esp32` quando o primeiro é um botão);
  * - se o dia é hoje e estava fechado, reabre e grava `jornada.reaberta` (produção nunca é recusada
  *   por causa de dia fechado). Item atrasado de um dia anterior já fechado entra sem reabrir.
  */
 export async function abrirJornada(
   tx: Tx,
-  a: { setorId: SetorId; dia: string; em: Date; hoje: string; registro: boolean; ator: Ator },
+  a: {
+    setorId: SetorId;
+    dia: string;
+    em: Date;
+    hoje: string;
+    registro: boolean;
+    ator: Ator;
+    origem?: "tablet" | "esp32";
+  },
 ): Promise<Jornada> {
   await tx
     .insert(jornada)
-    .values({ setorId: a.setorId, dia: a.dia, abertaEm: a.registro ? a.em : null, origem: "tablet" })
+    .values({ setorId: a.setorId, dia: a.dia, abertaEm: a.registro ? a.em : null, origem: a.origem ?? "tablet" })
     .onConflictDoNothing({ target: [jornada.setorId, jornada.dia] });
   let j = (await jornadaDoDia(tx, a.setorId, a.dia))!;
   if (!a.registro) return j;

@@ -90,7 +90,8 @@ altura do quadro. "—" = não há quadro, nada é exigido. No celular a página
 | Teste & Embalagem (e Lote, Pausa) | cabe | não rola | não rola | não rola | rola (2000) | — |
 | Histórico Injetora / Montagem / Teste | miolo rola | não rola | não rola | não rola | rola | — |
 
-"Admin › Botões ESP32" ainda não tem quadro no protótipo.
+"Admin › Botões ESP32" (SCRUM-89), "Admin › Usuários" e "Admin › Registro de ações" não têm quadro no protótipo: repetem
+as medidas de Admin › Tablets. Em Botões ESP32, só o tablet em pé não rola.
 
 ### RH (quadros `RH2-*`)
 

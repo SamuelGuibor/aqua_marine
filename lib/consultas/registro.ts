@@ -6,7 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "../auth/banco";
 import { acoesDoGrupo, type GrupoAcao } from "../auditoria/nomes";
 import { dbLeitura } from "../db/cliente";
-import { registroAcao, tablet, usuario } from "../db/schema";
+import { botaoEsp32, registroAcao, tablet, usuario } from "../db/schema";
 import { FUSO } from "../dominio/calendario";
 import { diaDe } from "../dominio/tempo";
 
@@ -60,7 +60,7 @@ export type LinhaDoRegistro = {
   quemPapel: "rh" | "admin" | null;
   entidade: string | null;
   entidadeId: string | null;
-  /** Nome do item afetado, quando é um tablet ou um usuário. */
+  /** Nome do item afetado, quando é um tablet, um usuário ou um botão ESP32. */
   ondeNome: string | null;
   antes: unknown;
   depois: unknown;
@@ -80,6 +80,7 @@ const quem = alias(usuario, "quem");
 const quemTablet = alias(tablet, "quem_tablet");
 const ondeUsuario = alias(usuario, "onde_usuario");
 const ondeTablet = alias(tablet, "onde_tablet");
+const ondeBotao = alias(botaoEsp32, "onde_botao");
 
 export async function registroParaAdmin(
   { periodo, grupo, paginas = 1, agora }: FiltroDoRegistro,
@@ -103,6 +104,7 @@ export async function registroParaAdmin(
       entidadeId: registroAcao.entidadeId,
       ondeUsuario: ondeUsuario.nome,
       ondeTablet: ondeTablet.nome,
+      ondeBotao: ondeBotao.nome,
       antes: registroAcao.antes,
       depois: registroAcao.depois,
     })
@@ -116,6 +118,10 @@ export async function registroParaAdmin(
     .leftJoin(
       ondeTablet,
       and(eq(registroAcao.entidade, "tablet"), sql`${ondeTablet.id}::text = ${registroAcao.entidadeId}`),
+    )
+    .leftJoin(
+      ondeBotao,
+      and(eq(registroAcao.entidade, "botao_esp32"), sql`${ondeBotao.id}::text = ${registroAcao.entidadeId}`),
     )
     .where(and(...condicoes))
     .orderBy(desc(registroAcao.ocorridoEm), desc(registroAcao.id))
@@ -134,7 +140,7 @@ export async function registroParaAdmin(
         quemPapel: ator === "usuario" ? (l.usuarioPapel ?? null) : null,
         entidade: l.entidade,
         entidadeId: l.entidadeId,
-        ondeNome: l.ondeUsuario ?? l.ondeTablet ?? null,
+        ondeNome: l.ondeUsuario ?? l.ondeTablet ?? l.ondeBotao ?? null,
         antes: l.antes,
         depois: l.depois,
       };

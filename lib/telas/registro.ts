@@ -96,6 +96,28 @@ export const TELAS = {
     naoRolaPorEstado: { "confirmar-novo-id": [], "confirmar-desvincular": [], limite: [] },
     excecoesDeToque: [],
   },
+  // Admin › Botões ESP32 (SCRUM-89): sem quadro; o arranjo, as medidas e o "não rola" de Admin › Tablets
+  // (no tablet em pé o estado padrão cabe; os outros podem rolar).
+  "admin-botoes": {
+    estados: [
+      "padrao",
+      "token",
+      "copiado",
+      "nunca-conectou",
+      "desativado",
+      "novo",
+      "editar",
+      "confirmar-novo-token",
+      "confirmar-desativar",
+      "erro-mesa",
+      "vazio",
+      "sem-atualizar",
+      "limite",
+    ],
+    naoRola: ["tablet-v"],
+    naoRolaPorEstado: { token: [], copiado: [], "confirmar-novo-token": [], "confirmar-desativar": [], limite: [] },
+    excecoesDeToque: [],
+  },
   // Admin › Usuários (SCRUM-43): sem quadro; a casca e as medidas de Admin › Tablets. Sem quadro, a
   // matriz não exige nada: a página inteira rola.
   "admin-usuarios": {

@@ -38,6 +38,11 @@ function proximaSeq(): number {
   return ultimaSeq;
 }
 
+/** Alguma mesa do setor tem botão ESP32 ativo. */
+export function temBotaoEmMesa(estado: Pick<EstadoDoSetor, "mesas">): boolean {
+  return Boolean(estado.mesas?.some((m) => m.temBotao));
+}
+
 export function novoId(): string {
   return crypto.randomUUID();
 }
@@ -65,7 +70,8 @@ export function useSetorAoVivo(
 ): SetorAoVivo {
   // RH/Admin leem o setor da tela; o tablet lê o dele (o servidor confere).
   const url = somenteLeitura ? `/api/tablet/estado?setor=${setor}` : "/api/tablet/estado";
-  const vivo = useAoVivo<EstadoDoSetor>(url, intervaloMs, inicial);
+  // Com botão ESP32 numa mesa, quem muda o número está fora do tablet: não recua para 30 s (SCRUM-88).
+  const vivo = useAoVivo<EstadoDoSetor>(url, intervaloMs, inicial, { manterIntervalo: temBotaoEmMesa });
   const [pendentes, setPendentes] = useState<Pendente[]>([]);
   const [rejeicao, setRejeicao] = useState<Rejeicao | null>(null);
   const fila = useRef<Pendente[]>([]);

@@ -1,5 +1,5 @@
 // Porta única de escrita da produção (SCRUM-38; `jornada.fechar` do SCRUM-44). Síntese de dados §2.11 e §5.4.
-// Todo toque do tablet passa por `aplicarOperacao`, que roda dentro da transação do item: valida, calcula o dia,
+// Todo toque do tablet (e o "+1" do botão ESP32, SCRUM-88) passa por `aplicarOperacao`, que roda dentro da transação do item: valida, calcula o dia,
 // abre (ou reabre) a jornada, resolve o lote, confere o piso do "−1", grava e sobe a versão do setor.
 // Uma regra que recusa lança `OperacaoRejeitada`: a transação volta e só a rejeição fica em `operacao_tablet`.
 //
@@ -58,10 +58,12 @@ import { diaDe } from "./tempo";
 // aplicarOperacao
 // ---------------------------------------------------------------------------
 
-export type ContextoOperacao = {
-  /** Setor do tablet que enviou. */
+/** Quem registrou: o tablet do setor, ou o botão ESP32 de uma mesa (que só faz o "+1" da Montagem). */
+export type QuemRegistra = { tabletId: string; botaoId?: undefined } | { tabletId: null; botaoId: string };
+
+export type ContextoOperacao = QuemRegistra & {
+  /** Setor do aparelho que enviou. */
   setorId: SetorId;
-  tabletId: string;
   /** Hora do servidor. */
   agora: Date;
   /** Hora do item já corrigida pelo desvio do relógio. */
@@ -71,6 +73,9 @@ export type ContextoOperacao = {
   /** Ids criados por itens rejeitados neste envio (lote novo, registro): quem aponta para eles é dependente. */
   rejeitados: ReadonlySet<string>;
 };
+
+/** O contexto de quem tem tablet: tudo o que não é o "+1" de um botão. */
+type ContextoDoTablet = ContextoOperacao & { tabletId: string };
 
 export type OperacaoAplicada = {
   /** Tags a invalidar (dia anterior a hoje, ou dia que fechou). */
@@ -86,7 +91,13 @@ const NADA: Efeito = { invalidar: [], mudou: false };
  */
 export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOperacao): Promise<OperacaoAplicada> {
   if (item.setor !== ctx.setorId) rejeitar("outro_setor");
+  // O botão só soma uma placa numa mesa.
+  if (ctx.botaoId && !(item.tipo === "registro" && item.dados.tipoRegistro === "mon_placa" && item.dados.quantidade === 1)) {
+    rejeitar("dado_invalido");
+  }
   await travarSetor(tx, ctx.setorId);
+  // Seguro depois da guarda acima: só o "registro" chega sem tablet.
+  const doTablet = ctx as ContextoDoTablet;
 
   let efeito: Efeito;
   switch (item.tipo) {
@@ -94,22 +105,22 @@ export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOpera
       efeito = await aplicarRegistro(tx, item, ctx);
       break;
     case "registro.desfazer":
-      efeito = await aplicarDesfazer(tx, item, ctx);
+      efeito = await aplicarDesfazer(tx, item, doTablet);
       break;
     case "lote.fechar":
-      efeito = await aplicarFecharLote(tx, item, ctx);
+      efeito = await aplicarFecharLote(tx, item, doTablet);
       break;
     case "jornada.fechar":
-      efeito = await aplicarFecharJornada(tx, item, ctx);
+      efeito = await aplicarFecharJornada(tx, item, doTablet);
       break;
     case "pausa.iniciar":
-      efeito = await aplicarIniciarPausa(tx, item, ctx);
+      efeito = await aplicarIniciarPausa(tx, item, doTablet);
       break;
     case "pausa.encerrar":
-      efeito = await aplicarEncerrarPausa(tx, item, ctx);
+      efeito = await aplicarEncerrarPausa(tx, item, doTablet);
       break;
     case "aviso.dispensar":
-      efeito = await aplicarDispensarAviso(tx, item, ctx);
+      efeito = await aplicarDispensarAviso(tx, item, doTablet);
       break;
   }
 
@@ -117,7 +128,8 @@ export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOpera
   return { invalidar: efeito.invalidar };
 }
 
-const atorDo = (ctx: ContextoOperacao): Ator => ({ tipo: "tablet", tabletId: ctx.tabletId });
+const atorDo = (ctx: ContextoOperacao): Ator =>
+  ctx.botaoId ? { tipo: "botao" } : { tipo: "tablet", tabletId: ctx.tabletId! };
 
 async function registroExiste(tx: Tx, id: string): Promise<boolean> {
   const [r] = await tx.select({ id: registroProducao.id }).from(registroProducao).where(eq(registroProducao.id, id));
@@ -282,7 +294,8 @@ async function aplicarRegistro(
     rejeitar("dado_invalido");
   }
 
-  const j = await abrirJornada(tx, { setorId, dia, em, hoje, registro: true, ator: atorDo(ctx) });
+  const origem = ctx.botaoId ? ("esp32" as const) : ("tablet" as const);
+  const j = await abrirJornada(tx, { setorId, dia, em, hoje, registro: true, ator: atorDo(ctx), origem });
 
   let loteId: string | null = null;
   if (setorTemLote(setorId)) {
@@ -293,7 +306,8 @@ async function aplicarRegistro(
       loteId: d.loteId,
       medidaId,
       jornadaId: j.id,
-      tabletId: ctx.tabletId,
+      // Só Injetora e Teste têm lote: nunca é o botão.
+      tabletId: ctx.tabletId!,
       rejeitados: ctx.rejeitados,
     });
     loteId = l.id;
@@ -333,8 +347,9 @@ async function aplicarRegistro(
       medidaId,
       mesaId,
       operadoraId,
-      origem: "tablet",
+      origem,
       tabletId: ctx.tabletId,
+      botaoId: ctx.botaoId ?? null,
       estornaId,
       ocorridoEm: em,
       recebidoEm: ctx.agora,
@@ -349,7 +364,8 @@ async function aplicarRegistro(
       medidaId,
       pacotes: d.quantidade,
       placas: conta.placas,
-      tabletId: ctx.tabletId,
+      // Pacote é do Teste: nunca é o botão.
+      tabletId: ctx.tabletId!,
       em,
     });
     invalidar.push(...TAGS_ESTOQUE);
@@ -360,7 +376,7 @@ async function aplicarRegistro(
 async function aplicarDesfazer(
   tx: Tx,
   item: Extract<ItemFila, { tipo: "registro.desfazer" }>,
-  ctx: ContextoOperacao,
+  ctx: ContextoDoTablet,
 ): Promise<Efeito> {
   const { registroId, alvoId } = item.dados;
   if (await registroExiste(tx, registroId)) return NADA;
@@ -432,7 +448,7 @@ async function aplicarDesfazer(
 async function aplicarFecharLote(
   tx: Tx,
   item: Extract<ItemFila, { tipo: "lote.fechar" }>,
-  ctx: ContextoOperacao,
+  ctx: ContextoDoTablet,
 ): Promise<Efeito> {
   const setorId = ctx.setorId;
   if (!setorTemLote(setorId)) rejeitar("dado_invalido");
@@ -493,7 +509,7 @@ async function aplicarFecharLote(
 async function aplicarFecharJornada(
   tx: Tx,
   item: Extract<ItemFila, { tipo: "jornada.fechar" }>,
-  ctx: ContextoOperacao,
+  ctx: ContextoDoTablet,
 ): Promise<Efeito> {
   const { dia, confirmouZero } = item.dados;
   if (dia > diaDe(ctx.agora)) rejeitar("dado_invalido");

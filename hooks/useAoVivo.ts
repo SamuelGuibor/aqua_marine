@@ -4,7 +4,8 @@
 // - Consulta `url` a cada `intervaloMs` (Montagem e Mesas 2 s; Área, Fábrica, RH · Agora 5 s; Injetora e Teste 15 s).
 // - Manda `?v=` com a última `versao` recebida; `{ mudou: false }` mantém os dados.
 // - Com a aba escondida não faz nenhuma chamada; ao voltar a ficar visível consulta na hora.
-// - Depois de 5 min sem mudança recua para 30 s; volta ao intervalo da tela na primeira mudança.
+// - Depois de 5 min sem mudança recua para 30 s; volta ao intervalo da tela na primeira mudança. A tela pode
+//   pedir para não recuar (`manterIntervalo`: a Montagem com botão ESP32 mostra o pulso em até 2 s, SCRUM-88).
 // Sem dependência nova: `fetch` + `setTimeout` encadeado (nunca duas chamadas ao mesmo tempo).
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -22,9 +23,11 @@ export type AoVivoComRecarga<T> = AoVivo<T> & {
   ultimaLeituraEm: string | null;
 };
 
-export type OpcoesAoVivo = {
+export type OpcoesAoVivo<T = unknown> = {
   /** Guarda a hora de cada consulta que deu certo (redesenha a cada consulta). */
   marcarLeitura?: boolean;
+  /** Com os últimos dados lidos: `true` = continua no intervalo da tela, sem recuar para 30 s. */
+  manterIntervalo?: (dados: T) => boolean;
 };
 
 /** `url` com `v=<versao>` (sem versão, a própria `url`). */
@@ -33,9 +36,9 @@ export function urlComVersao(url: string, versao: string | null): string {
   return `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(versao)}`;
 }
 
-/** Intervalo até a próxima consulta: o da tela, ou 30 s depois de 5 min sem mudança. */
-export function proximoIntervalo(intervaloMs: number, semMudancaHaMs: number): number {
-  return semMudancaHaMs >= SEM_MUDANCA_ATE_RECUAR_MS ? Math.max(intervaloMs, RECUO_MS) : intervaloMs;
+/** Intervalo até a próxima consulta: o da tela, ou 30 s depois de 5 min sem mudança (se a tela deixa recuar). */
+export function proximoIntervalo(intervaloMs: number, semMudancaHaMs: number, manter = false): number {
+  return !manter && semMudancaHaMs >= SEM_MUDANCA_ATE_RECUAR_MS ? Math.max(intervaloMs, RECUO_MS) : intervaloMs;
 }
 
 /** A `versao` de uma resposta (texto ou número), ou `null`. */
@@ -67,8 +70,14 @@ export function useAoVivo<T>(
   url: string,
   intervaloMs: number,
   inicial?: T | null,
-  { marcarLeitura = false }: OpcoesAoVivo = {},
+  { marcarLeitura = false, manterIntervalo }: OpcoesAoVivo<T> = {},
 ): AoVivoComRecarga<T> {
+  // Em ref: a função muda a cada desenho e não deve reiniciar o relógio das consultas.
+  const manter = useRef(manterIntervalo);
+  useEffect(() => {
+    manter.current = manterIntervalo;
+  });
+  const dadosIniciais = useRef(inicial ?? null);
   const [estado, setEstado] = useState<AoVivo<T> & { url: string; lidoEm: string | null }>(() => ({
     url,
     dados: inicial ?? null,
@@ -85,10 +94,12 @@ export function useAoVivo<T>(
     let emCurso: AbortController | undefined;
     let versao: string | null = null;
     let ultimaMudanca = Date.now();
+    let ultimos: T | null = dadosIniciais.current;
 
     function agendar() {
       if (!vivo || timer !== undefined || emCurso || escondida()) return;
-      timer = setTimeout(consultar, proximoIntervalo(intervaloMs, Date.now() - ultimaMudanca));
+      const segurar = ultimos !== null && Boolean(manter.current?.(ultimos));
+      timer = setTimeout(consultar, proximoIntervalo(intervaloMs, Date.now() - ultimaMudanca, segurar));
     }
 
     async function consultar() {
@@ -109,6 +120,7 @@ export function useAoVivo<T>(
         if (lida.mudou) {
           versao = versaoDe(lida.dados);
           ultimaMudanca = Date.now();
+          ultimos = lida.dados;
           setEstado({ url, dados: lida.dados, erro: false, carregando: false, lidoEm });
         } else {
           setEstado((e) =>
