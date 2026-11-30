@@ -14,15 +14,19 @@ import { fileURLToPath } from "node:url";
 import {
   conferirEndereco,
   conferirPino,
+  conferirPinos,
   ehPreview,
   explicarResposta,
   gerarConfig,
+  gravarBotoes,
+  lerBotoes,
   lerConfig,
   SERVIDOR_PADRAO,
   tokenTemFormato,
 } from "./config.mjs";
 
 const PASTA = fileURLToPath(new URL("../../firmware/botao-esp32/", import.meta.url));
+const PASTA_DESCOBRIR = fileURLToPath(new URL("../../firmware/descobrir-fiacao/", import.meta.url));
 const CONFIG = join(PASTA, "include", "config.h");
 const MODELO = join(PASTA, "include", "config.example.h");
 const WINDOWS = process.platform === "win32";
@@ -35,7 +39,9 @@ const AJUDA = `Prepara e valida o botão ESP32 neste computador.
   node scripts/botao/preparar.mjs testar       confere o endereço e o token com o sistema (sem a placa)
   node scripts/botao/preparar.mjs compilar     compila o firmware (sem a placa)
   node scripts/botao/preparar.mjs gravar       compila e grava na placa ligada no USB
-  node scripts/botao/preparar.mjs monitor      mostra o que a placa está fazendo (Ctrl+C sai)`;
+  node scripts/botao/preparar.mjs monitor      mostra o que a placa está fazendo (Ctrl+C sai)
+  node scripts/botao/preparar.mjs descobrir    caixa já montada: mostra o pino de cada botão ao apertar.
+                                               Troca o programa da placa: depois rode "gravar" de novo`;
 
 const titulo = (texto) => console.log(`\n=== ${texto} ===`);
 
@@ -163,6 +169,7 @@ async function conferir() {
 }
 
 const configAtual = () => (existsSync(CONFIG) ? lerConfig(readFileSync(CONFIG, "utf8")) : {});
+const botoesAtuais = () => (existsSync(CONFIG) ? lerBotoes(readFileSync(CONFIG, "utf8")) : []);
 
 async function configurar() {
   titulo("Configurar o botão");
@@ -188,22 +195,65 @@ async function configurar() {
         return r.erro ? r : { valor: r.url };
       },
     }),
-    TOKEN_DO_BOTAO: await perguntarAte("Cole o token do botão e tecle Enter (não aparece na tela)", {
-      padrao: jaTem("TOKEN_DO_BOTAO"),
-      escondida: true,
-      conferir: (v) =>
-        tokenTemFormato(v)
-          ? { valor: v }
-          : { erro: "Isso não parece um token. Copie o texto inteiro do Admin › Botões ESP32." },
-    }),
   };
-  console.log("Botão: 27 = fio entre o GPIO 27 e o GND. 0 = o botão BOOT da própria placa (sem fiação).");
+  const token = (v) =>
+    tokenTemFormato(v)
+      ? { valor: v }
+      : { erro: "Isso não parece um token. Copie o texto inteiro do Admin › Botões ESP32." };
   const pino = (uso) => (v) => {
     const r = conferirPino(v, uso);
+    if (r.aviso) console.log(`  Atenção: ${r.aviso}`);
     return r.erro ? r : { valor: r.pino };
   };
-  valores.PINO_BOTAO = await perguntarAte("Pino do botão", { padrao: antes.PINO_BOTAO ?? 27, conferir: pino("botao") });
-  valores.PINO_LED = await perguntarAte("Pino do LED", { padrao: antes.PINO_LED ?? 2, conferir: pino("led") });
+
+  const botoesAntes = botoesAtuais();
+  const quantos = await perguntarAte("Quantos botões nesta placa (1, ou a quantidade da caixa de botões)", {
+    padrao: botoesAntes.length || 1,
+    conferir: (v) => (/^([1-9]|1[0-2])$/.test(v) ? { valor: Number(v) } : { erro: "Digite um número de 1 a 12." }),
+  });
+  /** @type {{ pino: number, apertado: "BAIXO" | "ALTO", token: string }[]} */
+  const botoes = [];
+  if (quantos === 1) {
+    valores.TOKEN_DO_BOTAO = await perguntarAte("Cole o token do botão e tecle Enter (não aparece na tela)", {
+      padrao: jaTem("TOKEN_DO_BOTAO"),
+      escondida: true,
+      conferir: token,
+    });
+    console.log("Botão: 27 = fio entre o GPIO 27 e o GND. 0 = o botão BOOT da própria placa (sem fiação).");
+    valores.PINO_BOTAO = await perguntarAte("Pino do botão", { padrao: antes.PINO_BOTAO ?? 27, conferir: pino("botao") });
+  } else {
+    console.log("Cada botão tem o seu token (Admin › Botões ESP32, um botão por mesa). O token é que diz a mesa.");
+    console.log('O pino e o nível de cada um são os que o "descobrir" mostrou.');
+    for (let i = 0; i < quantos; i++) {
+      const antigo = botoesAntes[i];
+      console.log(`\nBotão ${i + 1} de ${quantos}`);
+      botoes.push({
+        pino: await perguntarAte("  Pino", { padrao: antigo?.pino, conferir: pino("botao_da_caixa") }),
+        apertado: await perguntarAte("  Apertado leva o pino para BAIXO ou ALTO", {
+          padrao: antigo?.apertado ?? "BAIXO",
+          conferir: (v) =>
+            /^(baixo|alto)$/i.test(v) ? { valor: v.toUpperCase() } : { erro: "Responda BAIXO ou ALTO." },
+        }),
+        token: await perguntarAte("  Token do botão desta mesa (não aparece na tela)", {
+          // No primeiro, vale o token que a placa já usava com um botão só.
+          padrao: [antigo?.token, i === 0 ? antes.TOKEN_DO_BOTAO : undefined].find((t) => tokenTemFormato(t ?? "")),
+          escondida: true,
+          conferir: token,
+        }),
+      });
+    }
+  }
+  const pinosDosBotoes = quantos === 1 ? [valores.PINO_BOTAO] : botoes.map((b) => b.pino);
+  const repetido = conferirPinos(pinosDosBotoes, -1);
+  if (repetido) throw new Error(`${repetido} Rode de novo: node scripts/botao/preparar.mjs configurar`);
+  valores.PINO_LED = await perguntarAte("Pino do LED", {
+    padrao: pinosDosBotoes.includes(antes.PINO_LED ?? 2) ? undefined : (antes.PINO_LED ?? 2),
+    conferir: (v) => {
+      const r = pino("led")(v);
+      const erro = r.erro ?? conferirPinos(pinosDosBotoes, r.valor);
+      return erro ? { erro } : r;
+    },
+  });
   // O bypass é segredo do projeto na Vercel: só vai para um Preview, e o guardado só para o mesmo endereço.
   valores.VERCEL_BYPASS = "";
   if (ehPreview(valores.SERVIDOR_URL)) {
@@ -216,38 +266,46 @@ async function configurar() {
 
   // Parte do config.h que já existe (mantém ajustes feitos à mão) ou do exemplo.
   const base = existsSync(CONFIG) ? readFileSync(CONFIG, "utf8") : readFileSync(MODELO, "utf8");
-  writeFileSync(CONFIG, gerarConfig(base, valores));
+  writeFileSync(CONFIG, gravarBotoes(gerarConfig(base, valores), botoes));
   console.log("Gravado em firmware/botao-esp32/include/config.h (fora do Git: não vai para o repositório).");
 }
 
 async function testar() {
   titulo("Testar o endereço e o token");
   const cfg = configAtual();
-  if (!cfg.SERVIDOR_URL || !tokenTemFormato(cfg.TOKEN_DO_BOTAO ?? "")) {
+  const botoes = botoesAtuais();
+  // Placa de um botão: o token e o pino dos campos antigos.
+  const lista = botoes.length > 0 ? botoes : [{ pino: cfg.PINO_BOTAO, token: cfg.TOKEN_DO_BOTAO ?? "" }];
+  if (!cfg.SERVIDOR_URL || !lista.every((b) => tokenTemFormato(b.token))) {
     throw new Error("Configure antes: node scripts/botao/preparar.mjs configurar");
   }
   const endereco = `${cfg.SERVIDOR_URL}/api/pulsos/heartbeat`;
   console.log(`POST ${endereco}`);
-  let resposta;
-  try {
-    resposta = await fetch(endereco, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.TOKEN_DO_BOTAO}`,
-        ...(cfg.VERCEL_BYPASS ? { "x-vercel-protection-bypass": cfg.VERCEL_BYPASS } : {}),
-      },
-      body: "{}",
-      redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch (erro) {
-    console.log(`Sem resposta: ${erro.cause?.message ?? erro.message}. Confira o endereço e a internet.`);
-    return false;
+  let todosOk = true;
+  for (const botao of lista) {
+    if (lista.length > 1) console.log(`\nBotão do pino ${botao.pino}:`);
+    let resposta;
+    try {
+      resposta = await fetch(endereco, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${botao.token}`,
+          ...(cfg.VERCEL_BYPASS ? { "x-vercel-protection-bypass": cfg.VERCEL_BYPASS } : {}),
+        },
+        body: "{}",
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (erro) {
+      console.log(`Sem resposta: ${erro.cause?.message ?? erro.message}. Confira o endereço e a internet.`);
+      return false;
+    }
+    const r = explicarResposta(resposta.status, await resposta.text());
+    for (const linha of r.linhas) console.log(linha);
+    todosOk = todosOk && r.ok;
   }
-  const r = explicarResposta(resposta.status, await resposta.text());
-  for (const linha of r.linhas) console.log(linha);
-  return r.ok;
+  return todosOk;
 }
 
 async function compilar(gravar) {
@@ -271,6 +329,15 @@ async function monitor() {
   const pio = await exigirPlatformio();
   console.log("Se nada aparecer, aperte o botão EN (reset) da placa.");
   await rodar([...pio, "device", "monitor", "-d", PASTA]);
+}
+
+async function descobrir() {
+  titulo("Descobrir a fiação (Ctrl+C para sair)");
+  const pio = await exigirPlatformio();
+  console.log("Deixe todos os botões soltos. Depois de gravar, aperte um de cada vez e anote o pino de cada mesa.");
+  console.log('Este programa fica no lugar do botão: ao terminar, rode "node scripts/botao/preparar.mjs gravar".');
+  const codigo = await rodar([...pio, "run", "-d", PASTA_DESCOBRIR, "-t", "upload", "-t", "monitor"]);
+  if (codigo !== 0) throw new Error('Não gravou. Em "Failed to connect", segure o BOOT quando aparecer "Connecting...".');
 }
 
 async function tudo() {
@@ -301,6 +368,7 @@ const PASSOS = {
     await monitor();
   },
   monitor,
+  descobrir,
 };
 
 const pedido = process.argv[2] ?? "tudo";

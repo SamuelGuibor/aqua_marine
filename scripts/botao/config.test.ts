@@ -6,8 +6,11 @@ import {
   conferirEndereco,
   conferirPino,
   ehPreview,
+  conferirPinos,
   explicarResposta,
   gerarConfig,
+  gravarBotoes,
+  lerBotoes,
   lerConfig,
   SERVIDOR_PADRAO,
   textoEmC,
@@ -51,6 +54,40 @@ describe("config.h escrito pelo preparar.mjs (SCRUM-91)", () => {
     expect(Object.keys(lido).sort()).toEqual(Object.keys(valores).sort());
     expect(tokenTemFormato(lido.TOKEN_DO_BOTAO as string)).toBe(false);
     expect(tokenTemFormato(TOKEN)).toBe(true);
+  });
+});
+
+describe("placa com vários botões (caixa de botões)", () => {
+  const botoes = [
+    { pino: 13, apertado: "BAIXO" as const, token: TOKEN },
+    { pino: 35, apertado: "ALTO" as const, token: TOKEN },
+  ];
+
+  it("acrescenta a linha BOTOES, lê de volta igual, troca e tira", () => {
+    expect(lerBotoes(MODELO)).toEqual([]);
+    const texto = gravarBotoes(MODELO, botoes);
+    expect(texto).toContain(`#define BOTOES {13, LOW, "${TOKEN}"}, {35, HIGH, "${TOKEN}"}`);
+    expect(lerBotoes(texto)).toEqual(botoes);
+    // Os outros campos continuam lá.
+    expect(lerConfig(texto)).toEqual(lerConfig(MODELO));
+    expect(lerBotoes(gravarBotoes(texto, [botoes[1]]))).toEqual([botoes[1]]);
+    expect(gravarBotoes(texto, [])).not.toMatch(/^#define BOTOES/m);
+    expect(gravarBotoes(MODELO, [])).toBe(MODELO);
+  });
+
+  it("mantém o fim de linha do Windows", () => {
+    const windows = MODELO.replace(/\r?\n/g, "\r\n");
+    const texto = gravarBotoes(windows, botoes);
+    expect(texto.replace(/\r\n/g, "")).not.toContain("\n");
+    expect(lerBotoes(texto)).toEqual(botoes);
+  });
+
+  it("recusa pino repetido e LED no pino de um botão; 34 a 39 só na caixa, com aviso", () => {
+    expect(conferirPinos([13, 12, 13], 2)).toContain("pino 13");
+    expect(conferirPinos([13, 12], 12)).toContain("LED");
+    expect(conferirPinos([13, 12], 2)).toBeNull();
+    expect(conferirPino("35", "botao_da_caixa")).toMatchObject({ pino: 35, aviso: expect.any(String) });
+    expect(conferirPino("35", "botao")).toHaveProperty("erro");
   });
 });
 

@@ -29,6 +29,46 @@ export function lerConfig(texto) {
   return valores;
 }
 
+const LINHA_BOTOES = /^[ \t]*#define[ \t]+BOTOES[ \t]+(.*?)(\r?)$/m;
+
+/**
+ * Os botões de uma placa com vários (a linha `#define BOTOES` do config.h); vazio quando a placa tem um só.
+ * @returns {{ pino: number, apertado: "BAIXO" | "ALTO", token: string }[]}
+ */
+export function lerBotoes(texto) {
+  const linha = LINHA_BOTOES.exec(texto);
+  if (!linha) return [];
+  return [...linha[1].matchAll(/\{\s*(\d+)\s*,\s*(LOW|HIGH)\s*,\s*"((?:\\.|[^"\\])*)"\s*\}/g)].map((b) => ({
+    pino: Number(b[1]),
+    apertado: b[2] === "LOW" ? "BAIXO" : "ALTO",
+    token: deC(b[3]),
+  }));
+}
+
+/** O config.h com a linha `#define BOTOES` trocada, acrescentada ou (lista vazia) tirada. */
+export function gravarBotoes(texto, botoes) {
+  const fim = texto.includes("\r\n") ? "\r\n" : "\n";
+  const itens = botoes.map((b) => `{${b.pino}, ${b.apertado === "ALTO" ? "HIGH" : "LOW"}, ${textoEmC(b.token)}}`);
+  const linha = `#define BOTOES ${itens.join(", ")}`;
+  if (LINHA_BOTOES.test(texto)) {
+    // Função no lugar de texto: token não tem "$", mas a regra é a mesma dos outros campos.
+    if (botoes.length > 0) return texto.replace(LINHA_BOTOES, (_, __, cr) => `${linha}${cr}`);
+    return texto.replace(new RegExp(`${LINHA_BOTOES.source}\\n?`, "m"), "");
+  }
+  if (botoes.length === 0) return texto;
+  return `${texto.replace(/(\r?\n)*$/, "")}${fim}${fim}// Vários botões nesta placa: pino, nível com o botão apertado e token de cada um.${fim}${linha}${fim}`;
+}
+
+/** Pinos repetidos entre os botões, ou iguais ao do LED; `null` quando está certo. */
+export function conferirPinos(pinosDosBotoes, pinoDoLed) {
+  const repetido = pinosDosBotoes.find((p, i) => pinosDosBotoes.indexOf(p) !== i);
+  if (repetido !== undefined) return `O pino ${repetido} está em dois botões: cada botão tem o seu pino.`;
+  if (pinosDosBotoes.includes(pinoDoLed)) {
+    return `O pino ${pinoDoLed} é de um botão: o LED no mesmo pino faz a placa contar apertos sozinha.`;
+  }
+  return null;
+}
+
 /** O modelo (config.example.h) com os valores no lugar dos de exemplo. */
 export function gerarConfig(modelo, valores) {
   let texto = modelo;
@@ -72,6 +112,10 @@ export function conferirPino(digitado, uso) {
   if (pino < 0 || pino > 39) return { erro: "O pino é um número de 0 a 39." };
   if ([20, 24, 28, 29, 30, 31].includes(pino)) return { erro: "Este pino não existe na placa: escolha outro." };
   if (pino >= 6 && pino <= 11) return { erro: "Os pinos 6 a 11 são da memória da placa: escolha outro." };
+  // Na caixa de botões o resistor pode estar na fiação: aí estes pinos servem.
+  if (pino >= 34 && uso === "botao_da_caixa") {
+    return { pino, aviso: "Os pinos 34 a 39 não têm o resistor interno: só funciona se a fiação tiver o resistor." };
+  }
   if (pino >= 34) {
     return {
       erro:

@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 struct Aperto {
+  // Qual botão da placa (posição na lista do config.h): cada um tem o seu token e a sua mesa.
+  uint8_t botao;
   uint32_t seq;
   // Relógio do ESP32 (ms desde que ligou) no começo do aperto.
   uint64_t momentoMs;
@@ -30,19 +32,34 @@ class Fila {
     return descartou;
   }
 
-  // Copia até `max` apertos, do mais antigo para o mais novo, sem tirar da fila.
-  size_t copiar(Aperto *destino, size_t max) const {
-    size_t n = quantidade_ < max ? quantidade_ : max;
-    for (size_t i = 0; i < n; i++) destino[i] = itens_[(inicio_ + i) % N];
+  // Copia até `max` apertos de um botão, do mais antigo para o mais novo, sem tirar da fila.
+  size_t copiarDe(uint8_t botao, Aperto *destino, size_t max) const {
+    size_t n = 0;
+    for (size_t i = 0; i < quantidade_ && n < max; i++) {
+      const Aperto &a = itens_[(inicio_ + i) % N];
+      if (a.botao == botao) destino[n++] = a;
+    }
     return n;
   }
 
-  // Tira do começo tudo até o `seq` confirmado (o que já foi descartado por falta de espaço não atrapalha).
-  void tirarAte(uint32_t seq) {
-    while (quantidade_ > 0 && itens_[inicio_].seq <= seq) {
-      inicio_ = (inicio_ + 1) % N;
-      quantidade_--;
+  // Tira os apertos de um botão até o `seq` confirmado; os dos outros botões ficam, na mesma ordem.
+  void tirarDe(uint8_t botao, uint32_t seq) {
+    size_t ficam = 0;
+    for (size_t i = 0; i < quantidade_; i++) {
+      const Aperto a = itens_[(inicio_ + i) % N];
+      if (a.botao == botao && a.seq <= seq) continue;
+      itens_[(inicio_ + ficam) % N] = a;
+      ficam++;
     }
+    quantidade_ = ficam;
+  }
+
+  size_t quantidadeDe(uint8_t botao) const {
+    size_t n = 0;
+    for (size_t i = 0; i < quantidade_; i++) {
+      if (itens_[(inicio_ + i) % N].botao == botao) n++;
+    }
+    return n;
   }
 
   size_t quantidade() const { return quantidade_; }

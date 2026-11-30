@@ -19,6 +19,11 @@
 // Para o primeiro teste sem fiação, use 0: é o botão BOOT da placa.
 #define PINO_BOTAO 27
 
+// Caixa com vários botões numa placa só: tire o "//" da linha abaixo e ponha um item por botão, com o pino,
+// o nível do pino com o botão apertado (LOW = botão ao GND, HIGH = botão ao 3V3) e o token do botão daquela
+// mesa. Com esta linha, TOKEN_DO_BOTAO e PINO_BOTAO deixam de valer. O `preparar.mjs configurar` escreve isto.
+// #define BOTOES {13, LOW, "token-do-botao-da-mesa-1"}, {12, LOW, "token-do-botao-da-mesa-2"}
+
 // LED de estado. Na maioria das placas DevKit o LED azul é o pino 2.
 #define PINO_LED 2
 #define LED_ACESO HIGH

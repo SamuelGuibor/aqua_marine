@@ -26,6 +26,19 @@ GND ───────────┘
 - **Primeiro teste sem fiação:** ponha `PINO_BOTAO 0` no `config.h`. É o botão **BOOT** da placa (não o segure
   enquanto ela liga).
 
+### Caixa com vários botões numa placa só
+
+A partir do firmware 1.1.0, uma placa lê vários botões. Cada botão tem o seu pino e o seu **token** (um botão
+cadastrado por mesa no Admin); é o token que diz de qual mesa é o aperto.
+
+1. `node scripts/botao/preparar.mjs descobrir` grava um programa que só lê os pinos: aperte um botão de cada vez e
+   anote o pino e se ele foi para BAIXO (botão ao GND) ou ALTO (botão ao 3V3).
+2. `node scripts/botao/preparar.mjs` e responda a quantidade de botões: ele pergunta pino, nível e token de cada um e
+   escreve a linha `#define BOTOES` no `config.h`.
+
+Os pinos 34 a 39 não têm resistor interno: botão neles só funciona com resistor na fiação (10 kΩ). O LED nunca fica
+no pino de um botão: a placa contaria apertos sozinha.
+
 ## 3. Instalar o PlatformIO (uma vez)
 
 Pelo VS Code (extensão **PlatformIO IDE**) ou pela linha de comando:
