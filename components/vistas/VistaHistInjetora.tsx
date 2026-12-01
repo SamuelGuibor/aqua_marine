@@ -1,4 +1,5 @@
 import { cascaDoHistorico, type VistaHistoricoProps } from "@/components/historico/comum";
+import { type CorrigirLote, LotesDoDia } from "@/components/historico/LotesDoDia";
 import { DetalheInjetora, type MedidaDoDia, type QuadroDoDia } from "@/components/historico/DetalheInjetora";
 import { HistoricoSetor } from "@/components/historico/HistoricoSetor";
 import type { DiaDaLista } from "@/components/historico/ListaDias";
@@ -99,7 +100,7 @@ export function detalheDaInjetora(d: DiaDoHistorico): { quadros: QuadroDoDia[]; 
   };
 }
 
-export function diasDaInjetora(h: HistoricoDoSetor): DiaDaLista[] {
+export function diasDaInjetora(h: HistoricoDoSetor, corrigir?: CorrigirLote): DiaDaLista[] {
   return h.dias.map((d) => {
     const { meio, metricas } = linhaDaInjetora(d);
     return {
@@ -108,19 +109,33 @@ export function diasDaInjetora(h: HistoricoDoSetor): DiaDaLista[] {
       semana: semanaDoDia(d),
       meio: <MeioDaLinha {...meio} />,
       metricas: <Metricas itens={metricas} />,
-      detalhe: <DetalheInjetora {...detalheDaInjetora(d)} />,
+      detalhe: (
+        <>
+          <DetalheInjetora {...detalheDaInjetora(d)} />
+          <LotesDoDia setor="inj" lotes={d.lotes} medidas={h.medidasDoCadastro} corrigir={corrigir} />
+        </>
+      ),
     };
   });
 }
 
-export function VistaHistInjetora({ periodo, medida, historico, estado, hoje, diaInicial, arquivoGerado }: VistaHistoricoProps) {
+export function VistaHistInjetora({
+  periodo,
+  medida,
+  historico,
+  estado,
+  hoje,
+  diaInicial,
+  arquivoGerado,
+  corrigirLote,
+}: VistaHistoricoProps) {
   const casca = cascaDoHistorico("inj", periodo, medida, historico, hoje);
   return (
     <HistoricoSetor
       {...casca}
       estado={historico ? estado : estado === "pronto" ? "erro" : estado}
       resumo={historico ? resumoDaInjetora(historico) : []}
-      dias={historico ? diasDaInjetora(historico) : []}
+      dias={historico ? diasDaInjetora(historico, corrigirLote) : []}
       diaInicial={diaInicial}
       arquivoGerado={arquivoGerado}
     />

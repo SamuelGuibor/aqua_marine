@@ -22,7 +22,10 @@ export type NovoItem =
   | { tipo: "registro"; dados: Extract<ItemFila, { tipo: "registro" }>["dados"]; placas?: number }
   | { tipo: "registro.desfazer"; dados: Extract<ItemFila, { tipo: "registro.desfazer" }>["dados"] }
   | { tipo: "lote.fechar"; dados: Extract<ItemFila, { tipo: "lote.fechar" }>["dados"] }
+  | { tipo: "lote.medida"; dados: Extract<ItemFila, { tipo: "lote.medida" }>["dados"] }
+  | { tipo: "lote.reabrir"; dados: Extract<ItemFila, { tipo: "lote.reabrir" }>["dados"] }
   | { tipo: "jornada.fechar"; dados: Extract<ItemFila, { tipo: "jornada.fechar" }>["dados"] }
+  | { tipo: "jornada.reabrir"; dados: Extract<ItemFila, { tipo: "jornada.reabrir" }>["dados"] }
   | { tipo: "pausa.iniciar"; dados: Extract<ItemFila, { tipo: "pausa.iniciar" }>["dados"] }
   | { tipo: "pausa.encerrar"; dados: Extract<ItemFila, { tipo: "pausa.encerrar" }>["dados"] }
   | { tipo: "aviso.dispensar"; dados: Extract<ItemFila, { tipo: "aviso.dispensar" }>["dados"] };
@@ -193,7 +196,9 @@ export function textoDaRejeicao(r: Rejeicao): string {
     case "sem_saldo":
       return "Não registrado: não há saldo para tirar";
     case "lote_fechado":
-      return "Não registrado: o lote mudou em outro aparelho";
+      return r.tipo === "lote.reabrir"
+        ? "Não reabriu: o lote novo já tem registros"
+        : "Não registrado: o lote mudou em outro aparelho";
     case "mesa_sem_configuracao":
       return "Não registrado: a mesa está sem operadora ou tamanho";
     case "ja_desfeito":

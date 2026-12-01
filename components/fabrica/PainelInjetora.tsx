@@ -90,15 +90,23 @@ export function PainelInjetora({
   }
 
   function escolherTamanho(medidaId: number) {
-    // Sem lote aberto (antes do primeiro toque do dia) não há o que fechar: o primeiro toque abre o lote nesta medida.
-    if (!lote) setSemLote(medidaId);
-    else setConfirmacao(medidaId);
+    // Trocar o tamanho não fecha o lote: os próximos toques entram nele com a medida nova. Sem lote aberto
+    // (antes do primeiro toque do dia), o primeiro toque abre o lote nesta medida.
+    setConfirmacao(null);
+    setSemLote(medidaId);
+    if (lote) enviar({ tipo: "lote.medida", dados: { loteId: lote.id, medidaId } });
+  }
+
+  function reabrir(r: { loteId: string; loteAtualId: string }) {
+    setConfirmacao(null);
+    setFechamento(null);
+    enviar({ tipo: "lote.reabrir", dados: r });
   }
 
   function confirmar() {
     if (!lote || confirmacao === null) return;
     const novoLoteId = novoId();
-    setFechamento({ novoLoteId, medidaAntigaId: lote.medidaId });
+    setFechamento({ novoLoteId, medidaAntigaId: lote.medidaId, loteAntigoId: lote.id });
     enviar({ tipo: "lote.fechar", dados: { loteId: lote.id, novoLoteId, novaMedidaId: confirmacao } });
     setConfirmacao(null);
   }
@@ -173,6 +181,7 @@ export function PainelInjetora({
               total={estado.totais.valor}
               disabled={somenteLeitura}
               aoFechar={(confirmouZero) => enviar({ tipo: "jornada.fechar", dados: { dia: estado.dia, confirmouZero } })}
+              aoReabrir={() => enviar({ tipo: "jornada.reabrir", dados: { dia: estado.dia } })}
               className={CLASSE_FECHAR_DIA}
               confirmandoZeroInicial={confirmandoZeroInicial}
             />
@@ -259,6 +268,7 @@ export function PainelInjetora({
               evento={evento}
               aviso={aviso}
               aoDesfazer={desfazer}
+              aoReabrir={somenteLeitura ? undefined : reabrir}
               className="posto:flex-1"
             />
           </>

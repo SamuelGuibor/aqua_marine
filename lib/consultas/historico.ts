@@ -6,7 +6,7 @@
 // SCRUM-38), o fechamento do dia e a correção do RH invalidam a tag do dia e a próxima leitura já busca de novo.
 // Hoje nunca entra em cache: é lido ao vivo e juntado na resposta. A função em cache não lê `cookies()`: setor e
 // datas entram como argumento; a medida é aplicada depois (a mesma entrada serve todas as medidas).
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { tagDoDia } from "../cache/tags";
@@ -14,6 +14,7 @@ import { dbLeitura } from "../db/cliente";
 import {
   correcaoRegistro,
   jornada,
+  lote,
   medida,
   mesa,
   metaSetor,
@@ -46,7 +47,7 @@ const iso = (v: Date | string | null | undefined): string | null =>
 
 /** Lê do banco tudo o que o histórico precisa de `de` a `ate` (inclusive). Sem cache: os testes chamam esta. */
 export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: string, db: Leitor): Promise<LinhasDoHistorico> {
-  const [producao, jornadas, pausas, origens, montagem, medidas, metas, corrigidos] = await Promise.all([
+  const [producao, jornadas, pausas, origens, montagem, medidas, metas, corrigidos, lotes] = await Promise.all([
     db
       .select({
         dia: vProducaoDia.dia,
@@ -119,6 +120,34 @@ export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: str
       .from(correcaoRegistro)
       .where(and(eq(correcaoRegistro.setorId, setorId), gte(correcaoRegistro.dia, de), lte(correcaoRegistro.dia, ate)))
       .groupBy(correcaoRegistro.dia),
+    setorId === "mon"
+      ? Promise.resolve([])
+      : db
+          .select({
+            dia: lote.dia,
+            loteId: lote.id,
+            sequencia: lote.sequencia,
+            abertoEm: lote.abertoEm,
+            fechadoEm: lote.fechadoEm,
+            motivo: lote.motivoFechamento,
+            medidaId: registroProducao.medidaId,
+            tipo: registroProducao.tipo,
+            quantidade: sql<number>`coalesce(sum(${registroProducao.quantidade}), 0)::int`.mapWith(Number),
+            placas: sql<number>`coalesce(sum(${registroProducao.placas}), 0)::int`.mapWith(Number),
+          })
+          .from(lote)
+          .leftJoin(registroProducao, eq(registroProducao.loteId, lote.id))
+          .where(and(eq(lote.setorId, setorId), gte(lote.dia, de), lte(lote.dia, ate)))
+          .groupBy(
+            lote.dia,
+            lote.id,
+            lote.sequencia,
+            lote.abertoEm,
+            lote.fechadoEm,
+            lote.motivoFechamento,
+            registroProducao.medidaId,
+            registroProducao.tipo,
+          ),
   ]);
 
   return {
@@ -156,6 +185,18 @@ export async function lerDadosDoHistorico(setorId: SetorId, de: string, ate: str
     })),
     metas: metas.map((m) => ({ ...m, vigenteDe: String(m.vigenteDe) })),
     corrigidos: corrigidos.map((c) => String(c.dia)),
+    lotes: lotes.map((l) => ({
+      dia: String(l.dia),
+      loteId: l.loteId,
+      sequencia: Number(l.sequencia),
+      abertoEm: iso(l.abertoEm)!,
+      fechadoEm: iso(l.fechadoEm),
+      motivo: l.motivo ?? null,
+      medidaId: l.medidaId === null ? null : Number(l.medidaId),
+      tipo: (l.tipo as TipoRegistro | null) ?? null,
+      quantidade: Number(l.quantidade),
+      placas: Number(l.placas),
+    })),
   };
 }
 
@@ -193,6 +234,7 @@ const juntar = (a: LinhasDoHistorico, b: LinhasDoHistorico): LinhasDoHistorico =
   pausas: [...a.pausas, ...b.pausas],
   origens: [...a.origens, ...b.origens],
   corrigidos: [...(a.corrigidos ?? []), ...(b.corrigidos ?? [])],
+  lotes: [...(a.lotes ?? []), ...(b.lotes ?? [])],
   montagem: [...a.montagem, ...b.montagem],
   metas: [...new Map([...a.metas, ...b.metas].map((m) => [m.vigenteDe, m])).values()],
 });

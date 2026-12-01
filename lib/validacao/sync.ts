@@ -38,6 +38,23 @@ export const dadosFecharLote = z.object({
   novaMedidaId: z.number().int().positive(),
 });
 
+/** Troca o tamanho do lote/pacote aberto sem fechar: os toques seguintes entram nele com a medida nova. */
+export const dadosMedidaDoLote = z.object({
+  loteId: z.uuid(),
+  medidaId: z.number().int().positive(),
+});
+
+/** Desfaz o "Fechar lote/pacote": reabre `loteId` e descarta `loteAtualId` (o aberto depois dele, ainda vazio). */
+export const dadosReabrirLote = z.object({
+  loteId: z.uuid(),
+  loteAtualId: z.uuid().nullable().optional(),
+});
+
+/** Desfaz o "Fechar dia" de hoje. */
+export const dadosReabrirJornada = z.object({
+  dia,
+});
+
 export const dadosFecharJornada = z.object({
   dia,
   confirmouZero: z.boolean().default(false),
@@ -80,7 +97,10 @@ export const itemFila = z.discriminatedUnion("tipo", [
   z.object({ ...base, tipo: z.literal("registro"), dados: dadosRegistro }),
   z.object({ ...base, tipo: z.literal("registro.desfazer"), dados: dadosDesfazer }),
   z.object({ ...base, tipo: z.literal("lote.fechar"), dados: dadosFecharLote }),
+  z.object({ ...base, tipo: z.literal("lote.medida"), dados: dadosMedidaDoLote }),
+  z.object({ ...base, tipo: z.literal("lote.reabrir"), dados: dadosReabrirLote }),
   z.object({ ...base, tipo: z.literal("jornada.fechar"), dados: dadosFecharJornada }),
+  z.object({ ...base, tipo: z.literal("jornada.reabrir"), dados: dadosReabrirJornada }),
   z.object({ ...base, tipo: z.literal("pausa.iniciar"), dados: dadosIniciarPausa }),
   z.object({ ...base, tipo: z.literal("pausa.encerrar"), dados: dadosEncerrarPausa }),
   z.object({ ...base, tipo: z.literal("aviso.dispensar"), dados: dadosDispensarAviso }),

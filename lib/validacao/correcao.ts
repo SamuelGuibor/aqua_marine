@@ -47,3 +47,11 @@ export const pedidoCorrecao = z.object({
 });
 
 export const pedidoRevisado = z.object({ setorId: setor, dia });
+
+/** "Corrigir lote/pacote" no histórico do setor: os totais de cada medida do lote, no formato da correção do dia. */
+export const pedidoCorrecaoLote = z.object({
+  id: z.uuid(),
+  loteId: z.uuid(),
+  motivo: z.string().max(500),
+  totais: pedidoCorrecao.shape.totais.pick({ inj: true, tes: true }),
+});

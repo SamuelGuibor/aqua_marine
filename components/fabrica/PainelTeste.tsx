@@ -102,14 +102,23 @@ export function PainelTeste({
   }
 
   function escolherTamanho(medidaId: number) {
-    if (!lote) setSemLote(medidaId);
-    else setConfirmacao(medidaId);
+    // Trocar o tamanho não fecha o pacote: os próximos toques entram nele com a medida nova. Sem pacote aberto
+    // (antes do primeiro toque do dia), o primeiro toque abre o pacote nesta medida.
+    setConfirmacao(null);
+    setSemLote(medidaId);
+    if (lote) enviar({ tipo: "lote.medida", dados: { loteId: lote.id, medidaId } });
+  }
+
+  function reabrir(r: { loteId: string; loteAtualId: string }) {
+    setConfirmacao(null);
+    setFechamento(null);
+    enviar({ tipo: "lote.reabrir", dados: r });
   }
 
   function confirmar() {
     if (!lote || confirmacao === null) return;
     const novoLoteId = novoId();
-    setFechamento({ novoLoteId, medidaAntigaId: lote.medidaId });
+    setFechamento({ novoLoteId, medidaAntigaId: lote.medidaId, loteAntigoId: lote.id });
     enviar({ tipo: "lote.fechar", dados: { loteId: lote.id, novoLoteId, novaMedidaId: confirmacao } });
     setConfirmacao(null);
   }
@@ -189,6 +198,7 @@ export function PainelTeste({
               total={estado.totais.valor}
               disabled={somenteLeitura}
               aoFechar={(confirmouZero) => enviar({ tipo: "jornada.fechar", dados: { dia: estado.dia, confirmouZero } })}
+              aoReabrir={() => enviar({ tipo: "jornada.reabrir", dados: { dia: estado.dia } })}
               className={CLASSE_FECHAR_DIA}
               confirmandoZeroInicial={confirmandoZeroInicial}
             />
@@ -331,6 +341,7 @@ export function PainelTeste({
               evento={evento}
               aviso={aviso}
               aoDesfazer={desfazer}
+              aoReabrir={somenteLeitura ? undefined : reabrir}
               className="tablet:col-start-2 tablet:row-span-2 tablet:row-start-1 posto:flex-1"
             />
           </>

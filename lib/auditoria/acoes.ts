@@ -24,6 +24,9 @@ export const ACOES = [
   "jornada.reaberta",
   "jornada.revisada",
   "lote.fechado",
+  // Trocar o tamanho sem fechar o lote/pacote e reabrir o fechado por engano.
+  "lote.medida_alterada",
+  "lote.reaberto",
   "op.criada",
   "op.expedida",
   "estoque.ajustado",

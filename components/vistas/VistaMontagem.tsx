@@ -38,6 +38,8 @@ export type MioloMontagemProps = {
   /** +1 (`toque`) ou −1 (`ajuste`) na mesa. */
   aoTocar: (mesa: MesaDaRaia, delta: 1 | -1) => void;
   aoFecharDia: (confirmouZero: boolean) => void;
+  /** "Reabrir" do dia fechado por engano. */
+  aoReabrirDia?: () => void;
   /** Recusa do servidor, já em texto. */
   rejeicao?: string | null;
   /** Galeria: abre com a confirmação "Fechar o dia com zero?" (total zero). */
@@ -102,6 +104,7 @@ export function MioloMontagem({
   agora,
   aoTocar,
   aoFecharDia,
+  aoReabrirDia,
   rejeicao,
   confirmandoZeroInicial,
 }: MioloMontagemProps) {
@@ -116,6 +119,7 @@ export function MioloMontagem({
         resumo={resumo}
         somenteLeitura={somenteLeitura}
         aoFecharDia={aoFecharDia}
+        aoReabrirDia={aoReabrirDia}
         confirmandoZeroInicial={confirmandoZeroInicial}
       />
 
@@ -169,12 +173,14 @@ function PainelHoje({
   resumo,
   somenteLeitura,
   aoFecharDia,
+  aoReabrirDia,
   confirmandoZeroInicial,
 }: {
   estado: EstadoDoSetor;
   resumo: ReturnType<typeof resumoDoDia>;
   somenteLeitura?: boolean;
   aoFecharDia: (confirmouZero: boolean) => void;
+  aoReabrirDia?: () => void;
   confirmandoZeroInicial?: boolean;
 }) {
   const { total, meta, pct } = resumo;
@@ -235,6 +241,7 @@ function PainelHoje({
         fechadoEm={estado.jornada?.fechadaEm ?? null}
         total={total}
         aoFechar={aoFecharDia}
+        aoReabrir={aoReabrirDia}
         disabled={somenteLeitura}
         tom="mon"
         confirmandoZeroInicial={confirmandoZeroInicial}

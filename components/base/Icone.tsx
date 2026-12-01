@@ -194,6 +194,7 @@ const DESENHOS = {
     </>
   ),
   baixar: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+  telaCheia: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   escudo: <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z" />,
   wifi: (
     <>

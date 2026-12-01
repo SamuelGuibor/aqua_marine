@@ -1,4 +1,5 @@
 import { cascaDoHistorico, type VistaHistoricoProps } from "@/components/historico/comum";
+import { type CorrigirLote, LotesDoDia } from "@/components/historico/LotesDoDia";
 import { type DiaDoHistoricoNaLista, HistoricoSetor } from "@/components/historico/HistoricoSetor";
 import {
   type CartaoDoResumo,
@@ -119,7 +120,7 @@ export function cartoesDoTeste(d: DiaDoHistorico) {
   ];
 }
 
-export function diasDoTeste(h: HistoricoDoSetor): DiaDoHistoricoNaLista[] {
+export function diasDoTeste(h: HistoricoDoSetor, corrigir?: CorrigirLote): DiaDoHistoricoNaLista[] {
   const pior = h.resumo.teste?.pior?.dia ?? null;
   return h.dias.map((d) => {
     const { meio, metricas } = linhaDoTeste(d, pior);
@@ -137,6 +138,7 @@ export function diasDoTeste(h: HistoricoDoSetor): DiaDoHistoricoNaLista[] {
               <CartaoDetalhe key={c.nome} {...c} />
             ))}
           </GradeDetalhe>
+          <LotesDoDia setor="tes" lotes={d.lotes} medidas={h.medidasDoCadastro} corrigir={corrigir} />
           <NotaDetalhe>Embaladas por medida, defeitos por tipo e tempo do dia. Toque de novo para fechar.</NotaDetalhe>
         </>
       ),
@@ -144,14 +146,24 @@ export function diasDoTeste(h: HistoricoDoSetor): DiaDoHistoricoNaLista[] {
   });
 }
 
-export function VistaHistTeste({ periodo, medida, historico, estado, hoje, diaInicial, arquivoGerado, busca }: VistaHistTesteProps) {
+export function VistaHistTeste({
+  periodo,
+  medida,
+  historico,
+  estado,
+  hoje,
+  diaInicial,
+  arquivoGerado,
+  busca,
+  corrigirLote,
+}: VistaHistTesteProps) {
   const casca = cascaDoHistorico("tes", periodo, medida, historico, hoje, true);
   return (
     <HistoricoSetor
       {...casca}
       estado={historico ? estado : estado === "pronto" ? "erro" : estado}
       resumo={historico ? resumoDoTeste(historico, periodo) : []}
-      dias={historico ? diasDoTeste(historico) : []}
+      dias={historico ? diasDoTeste(historico, corrigirLote) : []}
       diaInicial={diaInicial}
       arquivoGerado={arquivoGerado}
       busca={{ ativa: periodo === "30d" || periodo === "mes", inicial: busca }}

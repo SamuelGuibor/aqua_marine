@@ -31,6 +31,13 @@ const item = (tipo: ItemFila["tipo"], dados: unknown, ocorridoEm: string): ItemF
   ({ id: idExemplo(999), seq: 1, setor: "inj", tipo, dados, ocorridoEm }) as ItemFila;
 
 describe("pausaNoAparelho (CA1 e CA2 do SCRUM-60)", () => {
+  it("depois das 19h o aviso de parada não abre mais", () => {
+    const e = base("18:40");
+    expect(pausaNoAparelho(e, em("18:55")).tipo).toBe("parado_sem_motivo");
+    expect(pausaNoAparelho(e, em("19:00")).tipo).toBe("rodando");
+    expect(pausaNoAparelho(e, em("20:30")).tipo).toBe("rodando");
+  });
+
   it("Injetora: 9 min sem contar = rodando; 10 min = parado sem motivo desde o último toque", () => {
     const e = base("15:24");
     expect(pausaNoAparelho(e, em("15:33")).tipo).toBe("rodando");

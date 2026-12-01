@@ -29,7 +29,7 @@ export function SeletorTamanho({ nome, dica, tamanhos, atual, aoEscolher, corRot
       <div className="flex items-baseline justify-between gap-2 leading-[18px]">
         <span className="flex items-baseline gap-2">
           <span className={clsx("text-14 font-bold tracking-[0.1em]", corRotulo)}>TAMANHO</span>
-          <span className="text-14 text-texto-apoio">trocar fecha o {nome}</span>
+          <span className="text-14 text-texto-apoio">trocar não fecha o {nome}</span>
         </span>
         <span className="hidden text-14 text-texto-apoio posto:inline">{dica}</span>
       </div>

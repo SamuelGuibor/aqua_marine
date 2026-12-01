@@ -1,7 +1,8 @@
 import { unstable_rethrow } from "next/navigation";
 import { type ComponentType, Suspense } from "react";
 
-import { paginaAcessoAoSetor } from "@/lib/auth/acesso";
+import { corrigirLote } from "@/lib/acoes/correcao-registro";
+import { lerSessao, paginaAcessoAoSetor } from "@/lib/auth/acesso";
 import { historicoDoPeriodo } from "@/lib/consultas/historico";
 import { type HistoricoDoSetor, lerMedida, lerPeriodo, PERIODO_PADRAO } from "@/lib/dominio/historico";
 import type { SetorId } from "@/lib/dominio/tablets";
@@ -30,6 +31,8 @@ export function PaginaHistorico({ setor, Vista, searchParams }: PropsDaPagina) {
 
 async function Historico({ setor, Vista, searchParams }: PropsDaPagina) {
   await paginaAcessoAoSetor(setor);
+  const sessao = await lerSessao();
+  const podeCorrigir = sessao?.papel === "rh" || sessao?.papel === "admin";
   const busca = await searchParams;
   const periodo = lerPeriodo(lerParametro(busca, "periodo"));
   const medida = lerMedida(lerParametro(busca, "medida"));
@@ -49,6 +52,7 @@ async function Historico({ setor, Vista, searchParams }: PropsDaPagina) {
       hoje={historico?.hoje ?? diaDe(new Date())}
       diaInicial={lerParametro(busca, "dia")}
       busca={lerParametro(busca, "busca") ?? ""}
+      corrigirLote={podeCorrigir ? corrigirLote : undefined}
     />
   );
 }

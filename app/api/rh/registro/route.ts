@@ -1,6 +1,6 @@
 // GET /api/rh/registro?setor=inj&dia=2026-11-09 (SCRUM-73): o registro aberto do RH · Desempenho (um setor num dia
-// anterior a hoje), em cache pela tag do dia. Só sessão de RH ou Admin; `podeCorrigir` = papel admin (o botão
-// "Corrigir este registro" e "Marcar como revisado" só aparecem para ele; a action confere de novo).
+// anterior a hoje), em cache pela tag do dia. Só sessão de RH ou Admin; `podeCorrigir` para os dois (o RH
+// também corrige pacotes e números de cada operadora; a action confere de novo).
 import { connection } from "next/server";
 
 import { AcessoNegado, exigirRH } from "@/lib/auth/acesso";
@@ -11,9 +11,8 @@ const SEM_CACHE = { "Cache-Control": "no-store, max-age=0" };
 
 export async function GET(req: Request) {
   await connection();
-  let papel: "rh" | "admin";
   try {
-    ({ papel } = await exigirRH());
+    await exigirRH();
   } catch (erro) {
     if (erro instanceof AcessoNegado) return Response.json({ erro: erro.motivo }, { status: 401, headers: SEM_CACHE });
     throw erro;
@@ -26,5 +25,5 @@ export async function GET(req: Request) {
     return Response.json({ erro: "invalido" }, { status: 400, headers: SEM_CACHE });
   }
   const registro = await registroDoDia(setor, dia, { agora });
-  return Response.json({ registro, podeCorrigir: papel === "admin" }, { headers: SEM_CACHE });
+  return Response.json({ registro, podeCorrigir: true }, { headers: SEM_CACHE });
 }

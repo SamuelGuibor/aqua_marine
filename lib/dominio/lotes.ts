@@ -171,6 +171,33 @@ export async function fecharLote(
   return em;
 }
 
+/** Troca a medida atual do lote aberto (a dos próximos toques). Lote já fechado não muda. */
+export async function trocarMedidaDoLote(tx: Tx, l: Lote, medidaId: number): Promise<boolean> {
+  if (l.fechadoEm !== null || l.medidaId === medidaId) return false;
+  await tx.update(lote).set({ medidaId }).where(and(eq(lote.id, l.id), isNull(lote.fechadoEm)));
+  return true;
+}
+
+/** Quantos registros o lote tem (um lote vazio pode ser descartado ao reabrir o anterior). */
+export async function registrosNoLote(tx: Tx, loteId: string): Promise<number> {
+  const [{ n }] = await tx.select({ n: count() }).from(registroProducao).where(eq(registroProducao.loteId, loteId));
+  return Number(n);
+}
+
+/** Reabre um lote fechado (apaga a hora e o motivo do fechamento). */
+export async function reabrirLote(tx: Tx, l: Lote): Promise<void> {
+  await tx
+    .update(lote)
+    .set({ fechadoEm: null, motivoFechamento: null, fechadoPorTabletId: null })
+    .where(eq(lote.id, l.id));
+}
+
+/** Descarta um lote vazio (aberto por engano junto com um fechamento desfeito). */
+export async function descartarLoteVazio(tx: Tx, l: Lote): Promise<void> {
+  // `Tx` não expõe `delete` (evento não se apaga); o lote é ESTADO e este está vazio, sem registro apontando.
+  await tx.execute(sql`delete from lote where id = ${l.id} and fechado_em is null`);
+}
+
 /** Hora do último registro do lote, ou a abertura se ele está vazio. */
 async function ultimoDoLote(tx: Tx, l: Lote): Promise<Date> {
   const [linha] = await tx
@@ -194,8 +221,8 @@ export async function virarDia(tx: Tx, setorId: SetorId, dia: string): Promise<L
 /**
  * O lote em que o toque entra (síntese §5.4.5):
  * 1. o lote informado, se está aberto, ou se o toque cai na janela dele no mesmo dia;
- * 2. senão, o lote aberto, se for do mesmo dia e da mesma medida (de outra medida: `lote_fechado`);
- * 3. dia anterior sem lote certo: o último lote daquele dia com a mesma medida;
+ * 2. senão, o lote aberto, se for do mesmo dia (o lote aceita mais de um tamanho: a medida vai em cada toque);
+ * 3. dia anterior sem lote certo: o último lote daquele dia;
  * 4. sem nenhum: abre um (com o id do aparelho, se for novo). Toque nunca é recusado por falta de lote.
  */
 export async function loteDoToque(
@@ -225,19 +252,16 @@ export async function loteDoToque(
     }
   }
 
-  if (aberto && aberto.dia === t.dia) {
-    if (aberto.medidaId !== t.medidaId) rejeitar("lote_fechado");
-    return aberto;
-  }
+  if (aberto && aberto.dia === t.dia) return aberto;
 
   const id = t.loteId && !informadoExiste ? t.loteId : randomUUID();
   if (aberto) {
-    // O toque é de um dia anterior ao do lote aberto (fila atrasada): vai para o último lote daquele dia
-    // com a mesma medida; sem nenhum, para um lote daquele dia que já nasce fechado.
+    // O toque é de um dia anterior ao do lote aberto (fila atrasada): vai para o último lote daquele dia;
+    // sem nenhum, para um lote daquele dia que já nasce fechado.
     const [doDia] = await tx
       .select()
       .from(lote)
-      .where(and(eq(lote.setorId, t.setorId), eq(lote.dia, t.dia), eq(lote.medidaId, t.medidaId)))
+      .where(and(eq(lote.setorId, t.setorId), eq(lote.dia, t.dia)))
       .orderBy(desc(lote.sequencia))
       .limit(1);
     if (doDia) return doDia;

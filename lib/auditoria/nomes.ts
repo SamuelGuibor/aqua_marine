@@ -44,6 +44,8 @@ export const NOME_DA_ACAO = {
   "jornada.reaberta": { texto: "Dia reaberto", grupo: "producao" },
   "jornada.revisada": { texto: "Fechamento com zero revisado", grupo: "producao" },
   "lote.fechado": { texto: "Lote fechado", grupo: "producao" },
+  "lote.medida_alterada": { texto: "Tamanho do lote trocado", grupo: "producao" },
+  "lote.reaberto": { texto: "Lote reaberto", grupo: "producao" },
   "op.criada": { texto: "Ordem de produção criada", grupo: "estoque" },
   "op.expedida": { texto: "Ordem de produção expedida", grupo: "estoque" },
   "estoque.ajustado": { texto: "Estoque ajustado", grupo: "estoque" },
