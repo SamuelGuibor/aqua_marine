@@ -156,6 +156,46 @@ export type LinhaMontagemHistorico = {
   placas: number;
 };
 
+/** Um lote/pacote do dia com a soma dos registros por medida e tipo (linha vazia: lote sem registro). */
+export type LinhaLoteHistorico = {
+  dia: string;
+  loteId: string;
+  sequencia: number;
+  abertoEm: string;
+  fechadoEm: string | null;
+  motivo: "manual" | "troca_medida" | "fim_do_dia" | "virada_do_dia" | null;
+  medidaId: number | null;
+  tipo: TipoRegistro | null;
+  quantidade: number;
+  placas: number;
+};
+
+/** O que cada medida teve dentro do lote: `quantidade` e `placas` por tipo. */
+export type MedidaDoLote = {
+  medidaId: number;
+  /** Metros. */
+  medida: number;
+  porTipo: Partial<Record<TipoRegistro, { quantidade: number; placas: number }>>;
+  /** Placas que contam (boas na Injetora, embaladas no Teste). */
+  placas: number;
+  /** Pacotes (Teste); 0 na Injetora. */
+  pacotes: number;
+  /** Perdas (Injetora) ou defeitos (Teste). */
+  perdas: number;
+};
+
+export type LoteDoHistorico = {
+  id: string;
+  sequencia: number;
+  abertoEm: string;
+  fechadoEm: string | null;
+  motivo: LinhaLoteHistorico["motivo"];
+  porMedida: MedidaDoLote[];
+  placas: number;
+  pacotes: number;
+  perdas: number;
+};
+
 export type MedidaHistorico = { id: number; comprimentoM: number; areaM2: number; ordem: number; ativa: boolean };
 
 export type DadosDoHistorico = {
@@ -178,6 +218,8 @@ export type DadosDoHistorico = {
   corrigidos?: readonly string[];
   /** Só Montagem; vazio nos outros setores. */
   montagem: readonly LinhaMontagemHistorico[];
+  /** Lotes (Injetora) e pacotes (Teste) do trecho, com a soma por medida e tipo; vazio na Montagem. */
+  lotes?: readonly LinhaLoteHistorico[];
   /** `meta_setor` do setor com `vigente_de` ≤ `ate`. */
   metas: readonly LinhaMetaSetor[];
 };
@@ -267,6 +309,8 @@ export type DiaDoHistorico = {
     porMedida: { medida: number; montadas: number; areaM2: number }[];
   } | null;
   teste: { filtrado: ProducaoTeste; doDia: ProducaoTeste; porMedida: (ProducaoTeste & { medida: number })[] } | null;
+  /** Lotes (Injetora) ou pacotes (Teste) do dia, na ordem, com o que entrou de cada medida. Vazio na Montagem. */
+  lotes: LoteDoHistorico[];
 };
 
 export type ResumoDoHistorico = {
@@ -307,6 +351,8 @@ export type HistoricoDoSetor = {
   medidaId: number | null;
   /** Medidas ativas do cadastro (m), para o filtro. */
   medidasAtivas: number[];
+  /** Medidas ativas com o id (para a correção do lote acrescentar uma medida). */
+  medidasDoCadastro: { id: number; metros: number }[];
   /** Mais recente primeiro. */
   dias: DiaDoHistorico[];
   resumo: ResumoDoHistorico;
@@ -587,6 +633,7 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
       injetora,
       montagem,
       teste,
+      lotes: setor === "mon" ? [] : lotesDoDia(dados.lotes ?? [], dia, dados.medidas),
     });
   }
 
@@ -601,6 +648,10 @@ export function montarHistorico(dados: DadosDoHistorico, medida: number | null =
       .filter((m) => m.ativa)
       .toSorted((a, b) => a.ordem - b.ordem)
       .map((m) => Number(m.comprimentoM)),
+    medidasDoCadastro: dados.medidas
+      .filter((m) => m.ativa)
+      .toSorted((a, b) => a.ordem - b.ordem)
+      .map((m) => ({ id: m.id, metros: Number(m.comprimentoM) })),
     dias,
     resumo: resumir(setor, dias, medida, metaVigente(dados.metas, setor, dados.ate)),
   };
@@ -651,4 +702,66 @@ function resumir(setor: SetorId, dias: readonly DiaDoHistorico[], medida: number
         : null,
     teste: setor === "tes" ? { ...somarTeste(dias.map((d) => d.teste!.filtrado)), pior } : null,
   };
+}
+
+const TIPOS_PERDA_DO_LOTE: readonly TipoRegistro[] = [
+  "inj_perda_cab_meio",
+  "inj_perda_cab_total",
+  "inj_perda_can_meio",
+  "inj_perda_can_total",
+  "tes_defeito_caninho",
+  "tes_defeito_cabecote",
+];
+
+/** Os lotes de um dia, na ordem da sequência, com as medidas na ordem do cadastro. */
+export function lotesDoDia(
+  linhas: readonly LinhaLoteHistorico[],
+  dia: string,
+  medidas: readonly MedidaHistorico[],
+): LoteDoHistorico[] {
+  const porId = new Map(medidas.map((m) => [m.id, m]));
+  const lotes = new Map<string, LoteDoHistorico>();
+  for (const l of linhas) {
+    if (l.dia !== dia) continue;
+    let lote = lotes.get(l.loteId);
+    if (!lote) {
+      lote = {
+        id: l.loteId,
+        sequencia: l.sequencia,
+        abertoEm: l.abertoEm,
+        fechadoEm: l.fechadoEm,
+        motivo: l.motivo,
+        porMedida: [],
+        placas: 0,
+        pacotes: 0,
+        perdas: 0,
+      };
+      lotes.set(l.loteId, lote);
+    }
+    if (l.medidaId === null || l.tipo === null) continue;
+    let m = lote.porMedida.find((x) => x.medidaId === l.medidaId);
+    if (!m) {
+      m = { medidaId: l.medidaId, medida: Number(porId.get(l.medidaId)?.comprimentoM ?? l.medidaId), porTipo: {}, placas: 0, pacotes: 0, perdas: 0 };
+      lote.porMedida.push(m);
+    }
+    const t = (m.porTipo[l.tipo] ??= { quantidade: 0, placas: 0 });
+    t.quantidade += l.quantidade;
+    t.placas += l.placas;
+    if (l.tipo === "inj_boa2" || l.tipo === "inj_boa1" || l.tipo === "tes_pacote") {
+      m.placas += l.placas;
+      lote.placas += l.placas;
+    }
+    if (l.tipo === "tes_pacote") {
+      m.pacotes += l.quantidade;
+      lote.pacotes += l.quantidade;
+    }
+    if (TIPOS_PERDA_DO_LOTE.includes(l.tipo)) {
+      m.perdas += l.quantidade;
+      lote.perdas += l.quantidade;
+    }
+  }
+  const ordem = (id: number) => porId.get(id)?.ordem ?? 99;
+  return [...lotes.values()]
+    .map((l) => ({ ...l, porMedida: l.porMedida.toSorted((a, b) => ordem(a.medidaId) - ordem(b.medidaId)) }))
+    .toSorted((a, b) => a.sequencia - b.sequencia);
 }

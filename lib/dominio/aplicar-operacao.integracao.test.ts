@@ -7,6 +7,9 @@ import { aplicarMigrations, novoBancoDeTeste } from "../db/pglite-teste";
 import { type Escrita, semearBanco } from "../db/semear";
 import type { ItemFila } from "../validacao/sync";
 import { type Banco, sincronizar } from "./aplicar-operacao";
+import { aplicarCorrecaoDoLote } from "./correcoes-lote";
+import { lerDadosDoHistorico } from "../consultas/historico";
+import { lotesDoDia } from "./historico";
 
 const { pg, db } = novoBancoDeTeste();
 const banco = ((fn) => db.transaction(fn as never)) as Banco;
@@ -601,5 +604,46 @@ describe("trocar tamanho sem fechar, reabrir lote e reabrir dia", () => {
       fechamento: null,
     });
     expect(await abertoInj()).toEqual(antes);
+  });
+
+  it("corrigir o lote grava a diferença no lote (origem rh) e o histórico mostra o lote por medida", async () => {
+    const l = await abertoInj();
+    const boas = async (medidaId: number) =>
+      (await um<{ n: number }>(
+        `select coalesce(sum(quantidade), 0)::int as n from registro_producao where lote_id = '${l.id}' and medida_id = ${medidaId} and tipo in ('inj_boa2', 'inj_boa1')`,
+      )).n;
+    const atual = await boas(l.medida_id);
+    const pedido = {
+      id: uuid(),
+      loteId: l.id,
+      motivo: "contagem errada",
+      totais: {
+        inj: [
+          {
+            medidaId: l.medida_id,
+            boas: atual + 5,
+            vazios: 0,
+            perdas: { inj_perda_cab_meio: 0, inj_perda_cab_total: 0, inj_perda_can_meio: 0, inj_perda_can_total: 0 },
+          },
+        ],
+      },
+    };
+    const ctx = { usuarioId: admin, agora: AGORA, hoje: DIA };
+    const r = await db.transaction((tx) => aplicarCorrecaoDoLote(tx as never, pedido, ctx));
+    expect(r).toMatchObject({ ok: true, repetido: false, setorId: "inj", dia: DIA });
+    expect(await boas(l.medida_id)).toBe(atual + 5);
+    expect(await um(`select origem, natureza, lote_id from registro_producao where correcao_id = '${pedido.id}' and tipo = 'inj_boa2'`)).toEqual({
+      origem: "rh",
+      natureza: "correcao",
+      lote_id: l.id,
+    });
+    const repetido = await db.transaction((tx) => aplicarCorrecaoDoLote(tx as never, pedido, ctx));
+    expect(repetido).toMatchObject({ ok: true, repetido: true });
+
+    const dados = await lerDadosDoHistorico("inj", DIA, DIA, db as never);
+    const lotes = lotesDoDia(dados.lotes ?? [], DIA, dados.medidas);
+    const doLote = lotes.find((x) => x.id === l.id)!;
+    expect(doLote.porMedida.find((m) => m.medidaId === l.medida_id)?.porTipo.inj_boa2?.quantidade).toBeGreaterThanOrEqual(5);
+    expect(lotes.map((x) => x.sequencia)).toEqual([...lotes.map((x) => x.sequencia)].sort((a, b) => a - b));
   });
 });

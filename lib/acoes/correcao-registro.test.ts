@@ -1,7 +1,7 @@
-// As Server Actions de correção (SCRUM-73 CA7): só Admin; o RH é recusado antes de abrir a transação.
+// As Server Actions de correção (SCRUM-73 CA7): RH e Admin; sem sessão é recusado antes de abrir a transação.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const estado = vi.hoisted(() => ({ papel: "rh" as "rh" | "admin", transacoes: 0, tags: [] as string[] }));
+const estado = vi.hoisted(() => ({ papel: "rh" as "rh" | "admin" | null, transacoes: 0, tags: [] as string[] }));
 
 vi.mock("next/cache", () => ({ updateTag: (t: string) => estado.tags.push(t) }));
 vi.mock("@/lib/auditoria/origem", () => ({ origemDaRequisicao: async () => ({ ip: null, userAgent: null }) }));
@@ -11,9 +11,9 @@ vi.mock("@/lib/auth/acesso", async () => {
   }
   return {
     AcessoNegado,
-    exigirAdmin: async () => {
-      if (estado.papel !== "admin") throw new AcessoNegado();
-      return { usuarioId: "u-admin", nome: "Admin", papel: "admin" };
+    exigirRH: async () => {
+      if (estado.papel === null) throw new AcessoNegado();
+      return { usuarioId: `u-${estado.papel}`, nome: "Quem", papel: estado.papel };
     },
   };
 });
@@ -46,12 +46,17 @@ beforeEach(() => {
 });
 
 describe("correção do registro · permissão", () => {
-  it("o RH é recusado e nada é gravado", async () => {
-    estado.papel = "rh";
+  it("sem sessão de RH ou Admin é recusado e nada é gravado", async () => {
+    estado.papel = null;
     expect(await corrigirRegistro(pedido)).toEqual({ ok: false, erro: "sem_permissao" });
     expect(await lancarDia(pedido)).toEqual({ ok: false, erro: "sem_permissao" });
     expect(await marcarRevisado({ setorId: "mon", dia: "2026-11-06" })).toEqual({ ok: false, erro: "sem_permissao" });
     expect(estado.transacoes).toBe(0);
+  });
+
+  it("o RH também corrige", async () => {
+    estado.papel = "rh";
+    expect(await corrigirRegistro(pedido)).toEqual({ ok: true, tipo: "correcao", mexeuEmPacotes: true });
   });
 
   it("o Admin grava e expira as tags do dia, do mês e do estoque", async () => {

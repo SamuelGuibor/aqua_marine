@@ -22,7 +22,7 @@ import { COR_DO_SETOR } from "./Topo";
 
 // Registro aberto do RH · Desempenho (SCRUM-73): um setor num dia, por cima da tela (painel lateral de 480 no PC, 440
 // no tablet; tela cheia no celular, com "‹ Desempenho"). Cabeçalho parado, só o corpo rola. "Corrigir este registro"
-// (só Admin) troca o conteúdo pelo formulário: um campo por total que o setor conta, por medida, início e término,
+// (RH e Admin) troca o conteúdo pelo formulário: um campo por total que o setor conta, por medida, início e término,
 // motivo obrigatório e o resumo "antes → depois"; num registro sem dados o mesmo formulário lança o dia.
 
 export type EstadoDoRegistro =
@@ -418,7 +418,7 @@ const ERROS: Record<string, string> = {
   sem_mudanca: "Nada mudou: altere algum total ou o horário.",
   sem_saldo: "O estoque desta medida não tem pacotes para tirar.",
   nao_encontrado: "Medida ou registro não encontrado.",
-  sem_permissao: "Só a Administração pode corrigir registros.",
+  sem_permissao: "Só o RH e a Administração podem corrigir registros.",
   invalido: "Confira os números: só inteiros a partir de zero.",
 };
 

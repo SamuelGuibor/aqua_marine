@@ -1,5 +1,6 @@
 // O que as três vistas de histórico (SCRUM-63, 64, 65) montam igual: caminho, voltar, título, arquivo, rota do CSV,
 // medidas do filtro e o texto da lista vazia. Puro (sem React).
+import type { CorrigirLote } from "@/components/historico/LotesDoDia";
 import {
   type HistoricoDoSetor,
   nomeDoArquivo,
@@ -57,4 +58,6 @@ export type VistaHistoricoProps = {
   diaInicial?: string | null;
   /** Só para a galeria. */
   arquivoGerado?: string;
+  /** Sessão de RH ou Admin: a action do "Corrigir" nos lotes/pacotes do dia. */
+  corrigirLote?: CorrigirLote;
 };
