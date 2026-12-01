@@ -5,6 +5,7 @@
 import type { EstadoDoSetor, CategoriaDePausa } from "../consultas/setor";
 import { detectarParada, textoDaPausa } from "../dominio/pausas";
 import type { SetorId } from "../dominio/tablets";
+import { diaDe } from "../dominio/tempo";
 
 export type PausaNoAparelho =
   | { tipo: "fechado" }
@@ -38,6 +39,8 @@ export function pausaNoAparelho(e: EstadoDoSetor, agoraMs: number, toqueLocalMs:
     ultimaDispensa: null,
     minutosLimite: e.atividade.minutosLimite,
   });
+  // Depois das 19h (ou com o dia fechado, acima) o aviso não abre mais: o turno acabou.
+  if (r.tipo === "parado_sem_motivo" && agoraMs >= fimDosAvisos(agoraMs)) return { tipo: "rodando", avisoEm: r.avisoEm.getTime() };
   if (r.tipo === "parado_sem_motivo") {
     return {
       tipo: "parado_sem_motivo",
@@ -48,6 +51,14 @@ export function pausaNoAparelho(e: EstadoDoSetor, agoraMs: number, toqueLocalMs:
   }
   if (r.tipo === "rodando") return { tipo: "rodando", avisoEm: r.avisoEm.getTime() };
   return { tipo: "sem_producao" };
+}
+
+/** Hora (no fuso da fábrica) a partir da qual o aviso de parada não aparece mais. */
+export const HORA_FIM_DOS_AVISOS = "19:00";
+
+/** Instante das 19h do dia de `agoraMs` (America/Sao_Paulo, sem horário de verão). */
+export function fimDosAvisos(agoraMs: number): number {
+  return Date.parse(`${diaDe(new Date(agoraMs))}T${HORA_FIM_DOS_AVISOS}:00-03:00`);
 }
 
 /** Minutos inteiros desde `desde` (nunca negativo). */

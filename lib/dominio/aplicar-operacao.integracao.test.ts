@@ -252,10 +252,15 @@ describe("lote.fechar (CA5)", () => {
     });
   });
 
-  it("toque de medida diferente da do lote aberto é rejeitado lote_fechado", async () => {
-    const item = registro("inj", { tipoRegistro: "inj_boa2", medidaId: 1 });
+  it("toque de medida diferente da do lote aberto entra no mesmo lote, com a medida dele (trocar não fecha)", async () => {
+    const aberto = await um<{ id: string }>("select id from lote where setor_id = 'inj' and fechado_em is null");
+    const item = registro("inj", { tipoRegistro: "inj_boa2", medidaId: 1, loteId: aberto.id });
     const saida = await enviar(TOKEN.inj, [item]);
-    expect("resultados" in saida.corpo && saida.corpo.resultados[0]).toMatchObject({ motivo: "lote_fechado" });
+    expect("resultados" in saida.corpo && saida.corpo.resultados[0]).toMatchObject({ resultado: "aplicada" });
+    expect(await um(`select lote_id, medida_id from registro_producao where id = '${item.dados.registroId}'`)).toEqual({
+      lote_id: aberto.id,
+      medida_id: 1,
+    });
   });
 
   it("lote.fechar de um lote que não é o aberto é rejeitado, e o toque no lote novo dele é dependente", async () => {
@@ -531,5 +536,70 @@ describe("estoque do pacote e −1 de pacote (SCRUM-58, SCRUM-56 CA3, SCRUM-59 C
     const defeito = registro("tes", { tipoRegistro: "tes_defeito_caninho", loteId: fechar.dados.novoLoteId, medidaId: 3 });
     expect(await motivos(enviarTes([vazio, defeito]))).toEqual(["sem_saldo", "aplicada"]);
     expect(await contar(`estoque_movimento where registro_id = '${defeito.dados.registroId}'`)).toBe(0);
+  });
+});
+
+describe("trocar tamanho sem fechar, reabrir lote e reabrir dia", () => {
+  const op = (setor: ItemFila["setor"], tipo: string, dados: unknown, em = AGORA) => ({
+    id: uuid(),
+    seq: ++seq,
+    setor,
+    tipo,
+    ocorridoEm: em.toISOString(),
+    dados,
+  });
+  const resultados = async (itens: unknown[]) => {
+    const saida = await enviar(TOKEN.inj, itens);
+    return "resultados" in saida.corpo ? saida.corpo.resultados.map((r) => ("motivo" in r ? r.motivo : r.resultado)) : [];
+  };
+  const abertoInj = () =>
+    um<{ id: string; medida_id: number; sequencia: number }>(
+      `select id, medida_id, sequencia from lote where setor_id = 'inj' and dia = '${DIA}' and fechado_em is null`,
+    );
+
+  it("lote.medida troca a medida do lote aberto sem fechar; o toque seguinte entra nele com a medida nova", async () => {
+    const antes = await abertoInj();
+    const novaMedida = antes.medida_id === 4 ? 2 : 4;
+    expect(await resultados([op("inj", "lote.medida", { loteId: antes.id, medidaId: novaMedida })])).toEqual(["aplicada"]);
+    expect(await abertoInj()).toEqual({ ...antes, medida_id: novaMedida });
+    expect(await contar(`registro_acao where acao = 'lote.medida_alterada' and entidade_id = '${antes.id}'`)).toBe(1);
+
+    const toque = registro("inj", { tipoRegistro: "inj_boa2", medidaId: novaMedida, loteId: antes.id });
+    expect(await resultados([toque])).toEqual(["aplicada"]);
+    expect(await um(`select lote_id, medida_id from registro_producao where id = '${toque.dados.registroId}'`)).toEqual({
+      lote_id: antes.id,
+      medida_id: novaMedida,
+    });
+  });
+
+  it("lote.reabrir reabre o lote fechado e descarta o novo vazio; com registro no novo, recusa", async () => {
+    const antes = await abertoInj();
+    const fechar = fecharLote("inj", antes.id, antes.medida_id);
+    expect(await resultados([fechar])).toEqual(["aplicada"]);
+    const reabrir = op("inj", "lote.reabrir", { loteId: antes.id, loteAtualId: fechar.dados.novoLoteId });
+    expect(await resultados([reabrir])).toEqual(["aplicada"]);
+    expect(await abertoInj()).toEqual(antes);
+    expect(await contar(`lote where id = '${fechar.dados.novoLoteId}'`)).toBe(0);
+    expect(await contar(`registro_acao where acao = 'lote.reaberto' and entidade_id = '${antes.id}'`)).toBe(1);
+
+    const fechar2 = fecharLote("inj", antes.id, antes.medida_id);
+    const noNovo = registro("inj", { tipoRegistro: "inj_boa1", medidaId: antes.medida_id, loteId: fechar2.dados.novoLoteId });
+    const reabrir2 = op("inj", "lote.reabrir", { loteId: antes.id, loteAtualId: fechar2.dados.novoLoteId });
+    expect(await resultados([fechar2, noNovo, reabrir2])).toEqual(["aplicada", "aplicada", "lote_fechado"]);
+    expect((await abertoInj()).id).toBe(fechar2.dados.novoLoteId);
+  });
+
+  it("jornada.reabrir desfaz o Fechar dia e reabre o lote que ele fechou", async () => {
+    const antes = await abertoInj();
+    const fechar = op("inj", "jornada.fechar", { dia: DIA, confirmouZero: true });
+    expect(await resultados([fechar])).toEqual(["aplicada"]);
+    expect(await um(`select motivo_fechamento from lote where id = '${antes.id}'`)).toEqual({ motivo_fechamento: "fim_do_dia" });
+
+    expect(await resultados([op("inj", "jornada.reabrir", { dia: DIA })])).toEqual(["aplicada"]);
+    expect(await um(`select fechada_em, fechamento from jornada where setor_id = 'inj' and dia = '${DIA}'`)).toEqual({
+      fechada_em: null,
+      fechamento: null,
+    });
+    expect(await abertoInj()).toEqual(antes);
   });
 });

@@ -425,6 +425,8 @@ export type EventoUltimo = {
   cor: CorDoEvento;
   /** Id do toque que o `Desfazer` desfaz; `null` = sem `Desfazer`. */
   alvoDesfazer: string | null;
+  /** Lote/pacote fechado agora há pouco que o "Reabrir" volta a abrir (descartando o novo, ainda vazio). */
+  reabrir?: { loteId: string; loteAtualId: string } | null;
 };
 
 const PARTE_PERDA: Record<(typeof TIPOS_PERDA_INJ)[number], string> = {
@@ -469,18 +471,20 @@ function corDoRegistro(r: RegistroRecente): CorDoEvento {
 }
 
 /** Fechamento de lote que a própria tela acabou de mandar (ainda sem `loteAnterior` do servidor). */
-export type FechamentoLocal = { novoLoteId: string; medidaAntigaId: number };
+export type FechamentoLocal = { novoLoteId: string; medidaAntigaId: number; loteAntigoId?: string };
 
 function fechamentoDoLoteAberto(
   estado: EstadoDoSetor,
   local: FechamentoLocal | null,
-): { medidaAntigaId: number; em: string } | null {
+): { medidaAntigaId: number; em: string; loteAntigoId: string | null } | null {
   const lote = estado.lote;
   if (!lote) return null;
-  if (local && local.novoLoteId === lote.id) return { medidaAntigaId: local.medidaAntigaId, em: lote.abertoEm };
+  if (local && local.novoLoteId === lote.id) {
+    return { medidaAntigaId: local.medidaAntigaId, em: lote.abertoEm, loteAntigoId: local.loteAntigoId ?? null };
+  }
   const ant: LoteAnterior | null = estado.loteAnterior;
   if (ant && ant.sequencia === lote.sequencia - 1 && (ant.motivo === "manual" || ant.motivo === "troca_medida")) {
-    return { medidaAntigaId: ant.medidaId, em: ant.fechadoEm };
+    return { medidaAntigaId: ant.medidaId, em: ant.fechadoEm, loteAntigoId: ant.id };
   }
   return null;
 }
@@ -505,6 +509,7 @@ export function ultimoEvento(
       texto: `${nome} ${metrosDe(estado, fechamento.medidaAntigaId)} fechado · novo ${nomeDoLote} ${metrosDe(estado, estado.lote.medidaId)}`,
       cor: "info",
       alvoDesfazer: null,
+      reabrir: fechamento.loteAntigoId ? { loteId: fechamento.loteAntigoId, loteAtualId: estado.lote.id } : null,
     };
   }
   if (!r) return null;

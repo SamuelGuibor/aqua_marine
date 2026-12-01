@@ -89,7 +89,7 @@ export async function abrirJornada(
   return j;
 }
 
-async function reabrirJornada(tx: Tx, j: Jornada, ator: Ator): Promise<Jornada> {
+export async function reabrirJornada(tx: Tx, j: Jornada, ator: Ator): Promise<Jornada> {
   const [aberta] = await tx
     .update(jornada)
     .set({

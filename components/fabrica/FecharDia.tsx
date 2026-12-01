@@ -22,6 +22,8 @@ export type FecharDiaProps = {
   /** Total do dia (zero pede confirmação). */
   total: number;
   aoFechar: (confirmouZero: boolean) => void;
+  /** "Reabrir" depois de fechado (fechou por engano); sem ele só o texto aparece. */
+  aoReabrir?: () => void;
   disabled?: boolean;
   /** Tom do tracejado: neutro (Injetora e Teste) ou o da Montagem. */
   tom?: "neutro" | "mon";
@@ -34,6 +36,7 @@ export function FecharDia({
   fechadoEm,
   total,
   aoFechar,
+  aoReabrir,
   disabled,
   tom = "neutro",
   className,
@@ -82,6 +85,15 @@ export function FecharDia({
         )}
       >
         Dia fechado às {formatarHora(fechadoEm)}
+        {aoReabrir && !disabled && (
+          <button
+            type="button"
+            onClick={aoReabrir}
+            className="-my-1 ml-3 min-h-[40px] rounded-10 border border-borda-forte bg-fundo-trilho px-3 text-15 font-bold text-texto"
+          >
+            Reabrir
+          </button>
+        )}
       </span>
     );
   }

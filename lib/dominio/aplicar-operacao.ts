@@ -5,7 +5,7 @@
 //
 // `sincronizar` é o envio inteiro (`POST /api/tablet/sync`): vínculo, relógio, idempotência, ordem por `seq`,
 // dependentes e revogação. Recebe o banco de fora (Neon na rota, PGlite no teste) e não importa o Next.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 
 import type { Ator } from "../auditoria/registrar-acao";
 import { registrarAcao } from "../auditoria/registrar-acao";
@@ -14,6 +14,7 @@ import { hashDoToken } from "../auth/token-tablet";
 import { TAGS_ESTOQUE, tagsDoDia } from "../cache/tags";
 import {
   estoqueMovimento,
+  lote,
   medida,
   mesa,
   operacaoTablet,
@@ -32,19 +33,24 @@ import {
   type ResultadoItem,
 } from "../validacao/sync";
 import { realocarReservas, travarEstoque } from "./estoque-escrita";
-import { abrirJornada, fecharJornada } from "./jornada";
+import { abrirJornada, fecharJornada, jornadaDoDia, reabrirJornada } from "./jornada";
 import {
   abrirLote,
   contaDoToque,
+  descartarLoteVazio,
   desvioDoRelogio,
   fecharLote,
   horaCorrigida,
   loteDoId,
+  loteAberto,
   loteDoToque,
   motivoAoFecharLote,
   placasDoPacoteValidas,
+  reabrirLote,
+  registrosNoLote,
   setorTemLote,
   tipoDoSetor,
+  trocarMedidaDoLote,
   virarDia,
 } from "./lotes";
 import type { TipoRegistro } from "./producao";
@@ -110,8 +116,17 @@ export async function aplicarOperacao(tx: Tx, item: ItemFila, ctx: ContextoOpera
     case "lote.fechar":
       efeito = await aplicarFecharLote(tx, item, doTablet);
       break;
+    case "lote.medida":
+      efeito = await aplicarMedidaDoLote(tx, item, doTablet);
+      break;
+    case "lote.reabrir":
+      efeito = await aplicarReabrirLote(tx, item, doTablet);
+      break;
     case "jornada.fechar":
       efeito = await aplicarFecharJornada(tx, item, doTablet);
+      break;
+    case "jornada.reabrir":
+      efeito = await aplicarReabrirJornada(tx, item, doTablet);
       break;
     case "pausa.iniciar":
       efeito = await aplicarIniciarPausa(tx, item, doTablet);
@@ -310,8 +325,8 @@ async function aplicarRegistro(
       tabletId: ctx.tabletId!,
       rejeitados: ctx.rejeitados,
     });
+    // O lote aceita mais de um tamanho: cada toque leva a medida que o aparelho tinha escolhida.
     loteId = l.id;
-    medidaId = l.medidaId;
   }
 
   if (d.quantidade < 0) await exigirSaldo(tx, { tipo: d.tipoRegistro, loteId, mesaId, dia }, 1);
@@ -506,6 +521,101 @@ async function aplicarFecharLote(
   return { invalidar: [], mudou: true };
 }
 
+async function aplicarMedidaDoLote(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "lote.medida" }>,
+  ctx: ContextoDoTablet,
+): Promise<Efeito> {
+  if (!setorTemLote(ctx.setorId)) rejeitar("dado_invalido");
+  const { loteId, medidaId } = item.dados;
+  if (!(await medidaExiste(tx, medidaId))) rejeitar("dado_invalido");
+  const l = await loteDoId(tx, loteId);
+  if (!l) rejeitar(ctx.rejeitados.has(loteId) ? "depende_de_rejeitada" : "dado_invalido");
+  if (l.setorId !== ctx.setorId) rejeitar("dado_invalido");
+  const antes = l.medidaId;
+  // Lote já fechado (pela virada ou pelo fim do dia): nada a trocar; os toques seguintes levam a medida deles.
+  if (!(await trocarMedidaDoLote(tx, l, medidaId))) return NADA;
+  await registrarAcao(tx, {
+    acao: "lote.medida_alterada",
+    ator: atorDo(ctx),
+    entidade: "lote",
+    entidadeId: l.id,
+    antes: { medida_id: antes },
+    depois: { medida_id: medidaId },
+  });
+  return { invalidar: [], mudou: true };
+}
+
+/**
+ * Desfaz o "Fechar lote/pacote" (e o lote que o "Fechar dia" fechou): reabre o lote fechado de hoje e descarta o
+ * lote aberto depois dele, que precisa estar vazio. Com toques no lote novo, recusa (`lote_fechado`).
+ */
+async function aplicarReabrirLote(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "lote.reabrir" }>,
+  ctx: ContextoDoTablet,
+): Promise<Efeito> {
+  if (!setorTemLote(ctx.setorId)) rejeitar("dado_invalido");
+  const { loteId, loteAtualId } = item.dados;
+  const alvo = await loteDoId(tx, loteId);
+  if (!alvo || alvo.setorId !== ctx.setorId) rejeitar("dado_invalido");
+  if (alvo.fechadoEm === null) return NADA;
+  const hoje = diaDe(ctx.agora);
+  if (alvo.dia !== hoje) rejeitar("lote_fechado");
+
+  const aberto = await loteAberto(tx, ctx.setorId);
+  if (aberto) {
+    if (loteAtualId && aberto.id !== loteAtualId) rejeitar("lote_fechado");
+    if (aberto.dia !== hoje || aberto.sequencia <= alvo.sequencia) rejeitar("lote_fechado");
+    if ((await registrosNoLote(tx, aberto.id)) > 0) rejeitar("lote_fechado");
+    await descartarLoteVazio(tx, aberto);
+  }
+  // Só o último lote fechado do dia volta: no meio da fila haveria dois lotes cobrindo a mesma hora.
+  const [depois] = await tx
+    .select({ id: lote.id })
+    .from(lote)
+    .where(and(eq(lote.setorId, ctx.setorId), eq(lote.dia, hoje), gt(lote.sequencia, alvo.sequencia)))
+    .limit(1);
+  if (depois) rejeitar("lote_fechado");
+
+  await reabrirLote(tx, alvo);
+  // O dia fechado junto (fim do dia) também volta: lote aberto em dia fechado não existe.
+  const j = await jornadaDoDia(tx, ctx.setorId, hoje);
+  if (j && j.fechadaEm !== null) await reabrirJornada(tx, j, atorDo(ctx));
+  await registrarAcao(tx, {
+    acao: "lote.reaberto",
+    ator: atorDo(ctx),
+    entidade: "lote",
+    entidadeId: alvo.id,
+    antes: { fechado_em: alvo.fechadoEm.toISOString(), motivo_fechamento: alvo.motivoFechamento },
+    depois: { fechado_em: null, ...(aberto ? { lote_descartado: aberto.id } : {}) },
+  });
+  return { invalidar: tagsDoDia(ctx.setorId, hoje), mudou: true };
+}
+
+/** Desfaz o "Fechar dia" de hoje: reabre a jornada e o lote que ela fechou (`fim_do_dia`), se ainda for o último. */
+async function aplicarReabrirJornada(
+  tx: Tx,
+  item: Extract<ItemFila, { tipo: "jornada.reabrir" }>,
+  ctx: ContextoDoTablet,
+): Promise<Efeito> {
+  const { dia } = item.dados;
+  if (dia !== diaDe(ctx.agora)) rejeitar("dado_invalido");
+  const j = await jornadaDoDia(tx, ctx.setorId, dia);
+  if (!j || j.fechadaEm === null) return NADA;
+  await reabrirJornada(tx, j, atorDo(ctx));
+  if (setorTemLote(ctx.setorId) && !(await loteAberto(tx, ctx.setorId))) {
+    const [ultimo] = await tx
+      .select()
+      .from(lote)
+      .where(and(eq(lote.setorId, ctx.setorId), eq(lote.dia, dia)))
+      .orderBy(desc(lote.sequencia))
+      .limit(1);
+    if (ultimo && ultimo.motivoFechamento === "fim_do_dia") await reabrirLote(tx, ultimo);
+  }
+  return { invalidar: tagsDoDia(ctx.setorId, dia), mudou: true };
+}
+
 async function aplicarFecharJornada(
   tx: Tx,
   item: Extract<ItemFila, { tipo: "jornada.fechar" }>,
@@ -535,6 +645,9 @@ function idsCriados(item: ItemFila): string[] {
     case "pausa.iniciar":
       return [item.dados.pausaId];
     case "jornada.fechar":
+    case "jornada.reabrir":
+    case "lote.medida":
+    case "lote.reabrir":
     case "pausa.encerrar":
     case "aviso.dispensar":
       return [];

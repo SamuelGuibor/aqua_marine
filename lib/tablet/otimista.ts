@@ -221,6 +221,37 @@ export function aplicarPendentes(estado: EstadoDoSetor, pendentes: readonly Pend
         e.lotesHoje += 1;
         break;
       }
+      case "lote.medida": {
+        if (e.lote && e.lote.id === item.dados.loteId) e.lote = { ...e.lote, medidaId: item.dados.medidaId };
+        break;
+      }
+      case "lote.reabrir": {
+        const ant = e.loteAnterior;
+        if (!ant || ant.id !== item.dados.loteId) break;
+        if (e.lote && e.lote.totais.some((t) => t.quantidade !== 0)) break;
+        e.lote = {
+          id: ant.id,
+          dia: e.dia,
+          medidaId: ant.medidaId,
+          sequencia: ant.sequencia,
+          abertoEm: e.lote?.abertoEm ?? ant.fechadoEm,
+          // Os totais do lote reaberto chegam na leitura seguinte.
+          totais: [],
+        };
+        e.loteAnterior = null;
+        if (e.lotesHoje > ant.sequencia) e.lotesHoje = ant.sequencia;
+        if (e.jornada?.fechadaEm) {
+          e.jornada = { ...e.jornada, fechadaEm: null, fechamento: null };
+          if (e.situacao === "fechado") e.situacao = "rodando";
+        }
+        break;
+      }
+      case "jornada.reabrir": {
+        if (!e.jornada?.fechadaEm) break;
+        e.jornada = { ...e.jornada, fechadaEm: null, fechamento: null, fechadaComZero: false };
+        if (e.situacao === "fechado") e.situacao = e.totais.ultimoEm ? "rodando" : "sem_producao";
+        break;
+      }
       case "pausa.iniciar": {
         const d = item.dados;
         const cat = e.config.pausas.find((c) => c.id === d.categoriaId);

@@ -57,6 +57,7 @@ export function MontagemAoVivo({ inicial }: { inicial: EstadoDoSetor | null }) {
         })
       }
       aoFecharDia={(confirmouZero) => enviar({ tipo: "jornada.fechar", dados: { dia: estado.dia, confirmouZero } })}
+      aoReabrirDia={() => enviar({ tipo: "jornada.reabrir", dados: { dia: estado.dia } })}
     />
   );
 }

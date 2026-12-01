@@ -25,13 +25,16 @@ export type UltimoRegistroProps = {
   setor: SetorDaTela;
   evento: EventoUltimo | null;
   aoDesfazer: (alvoId: string) => void;
+  /** "Reabrir" do lote/pacote fechado por engano (só com o novo ainda vazio). */
+  aoReabrir?: (r: { loteId: string; loteAtualId: string }) => void;
   /** Texto da recusa do servidor (some sozinho). */
   aviso?: string | null;
   className?: string;
 };
 
-export function UltimoRegistro({ setor, evento, aoDesfazer, aviso, className }: UltimoRegistroProps) {
+export function UltimoRegistro({ setor, evento, aoDesfazer, aoReabrir, aviso, className }: UltimoRegistroProps) {
   const alvo = evento?.alvoDesfazer ?? null;
+  const reabrir = aoReabrir ? (evento?.reabrir ?? null) : null;
   return (
     <div
       className={clsx(
@@ -63,6 +66,18 @@ export function UltimoRegistro({ setor, evento, aoDesfazer, aviso, className }: 
           </span>
         </span>
       </div>
+      {reabrir && (
+        <button
+          type="button"
+          onClick={() => aoReabrir?.(reabrir)}
+          className={clsx(
+            "inline-flex min-h-[52px] flex-none items-center justify-center gap-1.5 rounded-12 border border-borda-forte bg-fundo-trilho px-4 text-17 font-bold text-texto",
+            EFEITO_TOQUE,
+          )}
+        >
+          Reabrir
+        </button>
+      )}
       {alvo && (
         <button
           type="button"

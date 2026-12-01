@@ -10,6 +10,7 @@ import { Logo } from "@/components/Logo";
 import type { SituacaoSetor } from "@/lib/consultas/agora";
 import type { SetorId } from "@/lib/dominio/tablets";
 
+import { BotaoTelaCheia } from "./BotaoTelaCheia";
 import { PILULA_DA_SITUACAO } from "./cores";
 import { Relogio } from "./Relogio";
 
@@ -126,6 +127,7 @@ export function CabecalhoOperador({
           fixo={horaFixa}
           className="min-w-[3.2em] shrink-0 text-right font-cond text-28 font-bold tabular-nums leading-none text-texto"
         />
+        <BotaoTelaCheia className="shrink-0" />
       </div>
 
       <Logo forma="simbolo" tamanho={44} className="hidden posto:block" />
