@@ -126,14 +126,14 @@ describe("resumoAgora no banco", () => {
       faltam: 30,
       ritmo: 29,
       previsao: "16:38",
-      // Último registro às 14:10 (17:10Z) e são 15:36: passou dos 10 min da Injetora.
+      // Último registro às 14:10 (17:10Z) e são 15:36: passou dos 15 min da Injetora.
       situacao: "parado_sem_motivo",
       paradoDesde: "2026-11-27T17:10:00.000Z",
       parada: {
         tipo: "parado_sem_motivo",
         desde: "2026-11-27T17:10:00.000Z",
-        avisoEm: "2026-11-27T17:20:00.000Z",
-        minutosLimite: 10,
+        avisoEm: "2026-11-27T17:25:00.000Z",
+        minutosLimite: 15,
       },
       versao: 12,
       primeiroEm: "2026-11-27T10:22:00.000Z",
@@ -305,13 +305,13 @@ describe("estado do setor: lotes, estoque e Montagem (SCRUM-52, 53, 54, 59)", ()
 
 describe("parada no polling (SCRUM-47)", () => {
   it("setor rodando leva o prazo na versão: a mesma versão vale até o limite e depois traz parado_sem_motivo", async () => {
-    // Um toque na Injetora às 15:30 (18:30Z): rodando até 15:40.
+    // Um toque na Injetora às 15:30 (18:30Z): rodando até 15:45.
     await registro({ setor: "inj", tipo: "inj_boa1", quantidade: 1, placas: 1, em: `${DIA}T18:30:00Z`, lote: loteInj });
     await pg.exec("update setor_estado set versao = versao + 1 where setor_id = 'inj'");
 
     const r = await resumoAgora(AGORA, leitor);
     expect(r.setores[0]).toMatchObject({ situacao: "rodando", parada: null });
-    const prazo = Date.parse("2026-11-27T18:40:00Z");
+    const prazo = Date.parse("2026-11-27T18:45:00Z");
     expect(r.versao).toBe(`2026-11-27:13.4.10:${prazo}`);
 
     expect(await resumoAgoraSeMudou(r.versao, new Date(prazo - 1000), leitor)).toEqual({ mudou: false });
@@ -350,9 +350,9 @@ describe("parada no polling (SCRUM-47)", () => {
       pausaCategoria: "Manutenção",
       parada: { tipo: "pausado", categoria: "Manutenção", motivo: "Compressor / ar", desde: "2026-11-27T18:20:00.000Z", planejada: false },
     });
-    // Injetora: último registro 18:30, Não parou às 18:41 → rodando até 18:51.
+    // Injetora: último registro 18:30, Não parou às 18:41 → rodando até 18:56.
     expect(r.setores[0]).toMatchObject({ situacao: "rodando" });
-    expect(r.versao.endsWith(`:${Date.parse("2026-11-27T18:51:00Z")}`)).toBe(true);
+    expect(r.versao.endsWith(`:${Date.parse("2026-11-27T18:56:00Z")}`)).toBe(true);
     const e = await estadoDoSetor("tes", opcoes(AGORA));
     expect(e.parada).toMatchObject({ tipo: "pausado", categoria: "Manutenção" });
   });
