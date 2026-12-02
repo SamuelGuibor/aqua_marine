@@ -93,8 +93,13 @@ describe("textos do aviso", () => {
     expect(resumoDaEscolha(cats, completa)).toBe("Vai registrar: Manutenção › Molde");
     expect(escolhaCompleta(cats, completa)).toBe(true);
     const outro = { ...ESCOLHA_VAZIA, categoriaId: "outro" };
-    expect(resumoDaEscolha(cats, outro)).toBe("Vai registrar: Outro");
-    expect(escolhaCompleta(cats, outro)).toBe(true);
+    // SCRUM-101: em "Outro" a descrição é obrigatória (só espaços não conta).
+    expect(resumoDaEscolha(cats, outro)).toBe("Falta escrever o que aconteceu");
+    expect(escolhaCompleta(cats, outro)).toBe(false);
+    expect(escolhaCompleta(cats, { ...outro, descricao: "   " })).toBe(false);
+    const outroEscrito = { ...outro, descricao: "Faltou luz" };
+    expect(resumoDaEscolha(cats, outroEscrito)).toBe("Vai registrar: Outro");
+    expect(escolhaCompleta(cats, outroEscrito)).toBe(true);
   });
 });
 

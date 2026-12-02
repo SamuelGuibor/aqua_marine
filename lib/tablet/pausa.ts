@@ -93,10 +93,14 @@ export type Escolha = { categoriaId: string | null; motivoId: string | null; des
 
 export const ESCOLHA_VAZIA: Escolha = { categoriaId: null, motivoId: null, descricao: "" };
 
-/** A escolha está completa: categoria e, quando a categoria tem lista, motivo. */
+/** Em "Outro" (SCRUM-101) a descrição é obrigatória: sem ela a pausa não diz nada. */
+export const descricaoObrigatoria = (categoriaId: string | null) => categoriaId === "outro";
+
+/** A escolha está completa: categoria, motivo quando a categoria tem lista e descrição quando é "Outro". */
 export function escolhaCompleta(categorias: readonly CategoriaDePausa[], e: Escolha): boolean {
   const c = categorias.find((x) => x.id === e.categoriaId);
   if (!c) return false;
+  if (descricaoObrigatoria(c.id) && !e.descricao.trim()) return false;
   return c.motivos.length === 0 || c.motivos.some((m) => m.id === e.motivoId);
 }
 
@@ -109,5 +113,6 @@ export function resumoDaEscolha(categorias: readonly CategoriaDePausa[], e: Esco
     const pergunta = (c.pergunta ?? "o motivo").replace(/\?$/, "").toLocaleLowerCase("pt-BR");
     return `Falta escolher: ${pergunta}`;
   }
+  if (descricaoObrigatoria(c.id) && !e.descricao.trim()) return "Falta escrever o que aconteceu";
   return `Vai registrar: ${m ? `${c.nome} › ${m.nome}` : c.nome}`;
 }

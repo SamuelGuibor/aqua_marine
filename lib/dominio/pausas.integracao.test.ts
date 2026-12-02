@@ -171,8 +171,15 @@ describe("pausa.iniciar e pausa.encerrar (CA3, CA4)", () => {
     ]);
   });
 
-  it("Outro registra só com a categoria", async () => {
-    const outro = item("inj", "pausa.iniciar", { pausaId: uuid(), origem: "operador", categoriaId: "outro" }, min(21));
+  it("Outro sem descrição é rejeitado (SCRUM-101)", async () => {
+    for (const descricao of [undefined, "   "]) {
+      const vazio = item("inj", "pausa.iniciar", { pausaId: uuid(), origem: "operador", categoriaId: "outro", descricao }, min(21));
+      expect(resultado(await enviar("inj", [vazio], min(21)))).toEqual([{ id: vazio.id, resultado: "rejeitada", motivo: "dado_invalido" }]);
+    }
+  });
+
+  it("Outro registra com categoria e descrição", async () => {
+    const outro = item("inj", "pausa.iniciar", { pausaId: uuid(), origem: "operador", categoriaId: "outro", descricao: "Faltou luz" }, min(21));
     expect(resultado(await enviar("inj", [outro], min(21)))).toEqual([{ id: outro.id, resultado: "aplicada" }]);
     await enviar("inj", [item("inj", "pausa.encerrar", { pausaId: (outro.dados as { pausaId: string }).pausaId }, min(22))], min(22));
   });

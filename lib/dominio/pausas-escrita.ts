@@ -108,6 +108,8 @@ export async function aplicarIniciarPausa(
     .from(pausaCategoria)
     .where(and(eq(pausaCategoria.id, d.categoriaId), eq(pausaCategoria.ativa, true)));
   if (!cat) rejeitar("dado_invalido");
+  // "Outro" sem descrição não diz nada (SCRUM-101).
+  if (cat.id === "outro" && !d.descricao?.trim()) rejeitar("dado_invalido");
 
   // Motivos ativos da categoria para este setor (os do setor e os comuns).
   const motivos = await tx
