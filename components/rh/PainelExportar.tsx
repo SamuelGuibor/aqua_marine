@@ -4,12 +4,12 @@ import clsx from "clsx";
 import { useEffect, useMemo, useState } from "react";
 
 import { Botao, CaixaMarcar, Icone, Pilulas } from "@/components/base";
+import { FolhaRelatorio } from "@/components/rh/FolhaRelatorio";
 import { IconeRH } from "@/components/rh/IconeRH";
 import { Sobreposicao } from "@/components/sobreposicao/Sobreposicao";
 import { gravarParametros, useSobreposicaoNaUrl } from "@/hooks/useParametroUrl";
 import { gerarExportacao } from "@/lib/acoes/exportar";
 import {
-  type Bloco,
   type EscolhaDePeriodo,
   type FormatoExportar,
   NOME_DA_SECAO,
@@ -22,7 +22,6 @@ import {
   type TipoExportar,
 } from "@/lib/dominio/exportar";
 import type { SetorId } from "@/lib/dominio/tablets";
-import { formatarNumero } from "@/lib/formatar";
 
 // Painel Exportar (SCRUM-82; RH2-Painel-Exportar): abre por cima de qualquer tela do RH com `?painel=exportar`,
 // já preenchido pela tela de origem. Formulário à esquerda e prévia à direita (PC e tablet deitado); em 1 coluna
@@ -81,88 +80,29 @@ function periodoDe(e: Estado): EscolhaDePeriodo {
   return e.periodo === "datas" ? { tipo: "datas", de: e.de, ate: e.ate } : { tipo: e.periodo };
 }
 
-function Tabela({ bloco }: { bloco: Bloco }) {
-  return (
-    <section className="flex flex-col gap-1.5" data-bloco={bloco.id}>
-      <h4 className="text-16 font-bold">{bloco.titulo}</h4>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-14">
-          <thead>
-            <tr>
-              {bloco.colunas.map((c, i) => (
-                <th key={c} className={clsx("border-b border-neutral-300 px-2 py-1 font-semibold text-neutral-600", i === 0 ? "text-left" : "text-right")}>
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bloco.linhas.length === 0 && (
-              <tr>
-                <td colSpan={bloco.colunas.length} className="px-2 py-1.5 text-neutral-500">
-                  Nada neste período.
-                </td>
-              </tr>
-            )}
-            {bloco.linhas.slice(0, 60).map((l, i) => (
-              <tr key={i}>
-                {l.map((v, j) => (
-                  <td key={j} className={clsx("border-b border-neutral-100 px-2 py-1", j === 0 ? "text-left" : "text-right tabular-nums")}>
-                    {v === null ? "—" : typeof v === "number" ? formatarNumero(v, Number.isInteger(v) ? 0 : 2) : v}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {bloco.linhas.length > 60 && <p className="px-2 pt-1 text-12 text-neutral-500">+ {bloco.linhas.length - 60} linhas no arquivo.</p>}
-      </div>
-    </section>
-  );
-}
-
 function Folha({ previa, estado, carregando }: { previa: Previa | null; estado: Estado; carregando: boolean }) {
   const r = previa?.relatorio ?? null;
-  const [titulo, sub] = r?.periodo ?? (estado.periodo === "datas" ? ["Escolha as datas", ""] : ["Sem dados", ""]);
+  const periodo: [string, string] = r?.periodo ?? (estado.periodo === "datas" ? ["Escolha as datas", ""] : ["Sem dados", ""]);
   const vazio =
     estado.periodo === "datas" && (!estado.de || !estado.ate)
       ? "Escolha as datas"
       : r && !r.semDados
         ? null
         : previa && !carregando
-          ? `Sem dados de ${titulo.toLowerCase()}`
+          ? `Sem dados de ${periodo[0].toLowerCase()}`
           : null;
-  const quando = previa?.geradoEm ? new Date(previa.geradoEm) : null;
-  const dataHora = quando
-    ? `${quando.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} às ${quando.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`
-    : "";
   return (
-    <div className="mx-auto w-full max-w-[680px] rounded-6 bg-white px-4 py-[18px] text-neutral-900 tablet:px-9 tablet:py-8" role="img" aria-label="Prévia do relatório" aria-busy={carregando}>
-      <header className="flex flex-col gap-2 border-b-2 border-black pb-3 tablet:flex-row tablet:items-start tablet:justify-between">
-        <div className="flex flex-col">
-          <span className="text-14 font-bold tracking-widest text-neutral-600">AQUAPULSE</span>
-          <h3 className="font-cond text-22 font-extrabold tablet:text-28">{NOME_DO_TIPO[estado.tipo]}</h3>
-        </div>
-        <div className="flex flex-col tablet:items-end">
-          <b className="text-16">{titulo}</b>
-          <span className="text-14 text-neutral-600">{sub}</span>
-        </div>
-      </header>
-      <p className="flex flex-wrap gap-2 py-3 text-14">
-        <span className="rounded-full bg-neutral-100 px-3 py-0.5">{estado.medida === null ? "Todas as medidas" : `${estado.medida} m`}</span>
-        <span className="rounded-full bg-neutral-100 px-3 py-0.5">
-          {estado.setores.length === 3 ? "Todos os setores" : estado.setores.length === 0 ? "Nenhum setor" : estado.setores.map((s) => NOME_DO_SETOR[s]).join(" · ")}
-        </span>
-      </p>
-      {vazio ? (
-        <div className="rounded-10 border border-dashed border-neutral-400 px-4 py-8 text-center text-16 text-neutral-600">{vazio}</div>
-      ) : (
-        <div className="flex flex-col gap-4">{r?.blocos.map((b) => <Tabela key={b.id} bloco={b} />)}</div>
-      )}
-      <footer className="mt-4 border-t border-neutral-200 pt-2 text-12 text-neutral-500">
-        {dataHora ? `Gerado em ${dataHora} · página 1 de 1` : ""}
-      </footer>
-    </div>
+    <FolhaRelatorio
+      modo="previa"
+      tipo={estado.tipo}
+      medida={estado.medida}
+      setores={estado.setores}
+      relatorio={r}
+      periodo={periodo}
+      vazio={vazio}
+      geradoEm={previa?.geradoEm ? new Date(previa.geradoEm) : null}
+      carregando={carregando}
+    />
   );
 }
 
