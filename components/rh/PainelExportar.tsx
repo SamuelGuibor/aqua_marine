@@ -146,7 +146,7 @@ function Corpo({ aoFechar }: { aoFechar: () => void }) {
   const carregando = consulta !== null && previa?.chave !== consulta;
   const atual = previa?.chave === consulta ? previa : null;
   const semDados = !atual || !atual.relatorio || atual.relatorio.semDados;
-  const podeBaixar = !baixando && estado.setores.length > 0 && !datasIncompletas && !datasInvertidas && !carregando && !semDados && formato !== "pdf";
+  const podeBaixar = !baixando && estado.setores.length > 0 && !datasIncompletas && !datasInvertidas && !carregando && !semDados;
 
   function mudar(p: Partial<Estado>) {
     setEstado((e) => ({ ...e, ...p }));
@@ -171,12 +171,18 @@ function Corpo({ aoFechar }: { aoFechar: () => void }) {
           sem_dados: "Não há dados neste período.",
           sem_setor: "Marque ao menos um setor.",
           datas_invalidas: "A data \"De\" não pode ser depois de \"Até\".",
-          pdf_indisponivel: "O PDF ainda não está disponível. Escolha Excel ou CSV.",
+          pdf_falhou: "Não foi possível gerar o PDF. Tente de novo ou baixe em Excel.",
         };
         setAviso({ tom: "erro", texto: texto[r.erro] ?? "Não foi possível gerar o arquivo. Tente de novo." });
       }
     } catch {
-      setAviso({ tom: "erro", texto: "Não foi possível gerar o arquivo. Confira a conexão e tente de novo." });
+      setAviso({
+        tom: "erro",
+        texto:
+          formato === "pdf"
+            ? "Não foi possível gerar o PDF. Tente de novo ou baixe em Excel."
+            : "Não foi possível gerar o arquivo. Confira a conexão e tente de novo.",
+      });
     } finally {
       setBaixando(false);
     }
@@ -282,7 +288,7 @@ function Corpo({ aoFechar }: { aoFechar: () => void }) {
             setAviso(null);
           }}
           opcoes={[
-            { valor: "pdf", texto: "PDF (em breve)", desabilitada: true },
+            { valor: "pdf", texto: "PDF" },
             { valor: "xlsx", texto: "Excel" },
             { valor: "csv", texto: "CSV" },
           ]}
@@ -319,22 +325,27 @@ function Corpo({ aoFechar }: { aoFechar: () => void }) {
       largura={1180}
       classeCorpo="flex flex-col p-0 tablet:flex-col posto:flex-row"
       rodape={
-        <>
+        <div className="flex w-full flex-col gap-2 tablet:flex-row tablet:items-center tablet:gap-2.5">
           {aviso && (
-            <span role="status" className={clsx("mr-auto min-w-0 truncate text-14 font-semibold", aviso.tom === "ok" ? "text-acao-claro" : "text-perda-claro")}>
+            <span
+              role={aviso.tom === "erro" ? "alert" : "status"}
+              className={clsx("min-w-0 text-14 font-semibold leading-snug tablet:mr-auto tablet:flex-1", aviso.tom === "ok" ? "text-acao-claro" : "text-perda-claro")}
+            >
               {aviso.texto}
             </span>
           )}
-          <Botao variante="secundario" altura={48} className="tablet:hidden" onClick={() => alternarPrevia(!verPrevia)}>
-            {verPrevia ? "Formulário" : "Ver prévia"}
-          </Botao>
-          <Botao variante="secundario" altura={48} className="hidden tablet:inline-flex" onClick={aoFechar}>
-            Fechar
-          </Botao>
-          <Botao variante="primario" altura={48} carregando={baixando} disabled={!podeBaixar} onClick={baixar} data-baixar-exportar="">
-            {baixando ? "Gerando…" : `Baixar ${ROTULO_FORMATO[formato]}`}
-          </Botao>
-        </>
+          <div className="flex items-center justify-end gap-2.5 [&>*]:min-w-0 [&>*]:flex-1 tablet:[&>*]:flex-none">
+            <Botao variante="secundario" altura={48} className="tablet:hidden" onClick={() => alternarPrevia(!verPrevia)}>
+              {verPrevia ? "Formulário" : "Ver prévia"}
+            </Botao>
+            <Botao variante="secundario" altura={48} className="hidden tablet:inline-flex" onClick={aoFechar}>
+              Fechar
+            </Botao>
+            <Botao variante="primario" altura={48} carregando={baixando} disabled={!podeBaixar} onClick={baixar} data-baixar-exportar="">
+              {baixando ? "Gerando…" : `Baixar ${ROTULO_FORMATO[formato]}`}
+            </Botao>
+          </div>
+        </div>
       }
     >
       {formulario}
