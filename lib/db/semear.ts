@@ -57,7 +57,7 @@ export const SETORES: (typeof setor.$inferInsert)[] = [
 ];
 
 export const CONFIGS: (typeof setorConfig.$inferInsert)[] = [
-  { setorId: "inj", minutosAvisoParada: 10, inicioJornada: "07:00" },
+  { setorId: "inj", minutosAvisoParada: 15, inicioJornada: "07:00" },
   { setorId: "mon", minutosAvisoParada: 15, inicioJornada: "07:00" },
   {
     setorId: "tes",

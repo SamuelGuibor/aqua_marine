@@ -195,7 +195,7 @@ describe("estadoDoSetor no banco", () => {
       operadoras: null,
       producaoMontagem: null,
     });
-    expect(e.config).toMatchObject({ meta: 270, minutosAvisoParada: 10 });
+    expect(e.config).toMatchObject({ meta: 270, minutosAvisoParada: 15 });
     expect(e.config.medidas.map((m) => m.comprimentoM)).toEqual([2, 3, 4, 5]);
     expect(e.jornada).toMatchObject({ fechadaEm: null, abertaEm: "2026-11-27T10:22:00.000Z" });
     expect(e.lote?.id).toBe(loteInj);

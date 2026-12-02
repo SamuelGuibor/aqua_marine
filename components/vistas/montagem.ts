@@ -116,8 +116,8 @@ export type RaiaDaOperadora = {
 };
 
 /**
- * Raias da Montagem (SCRUM-54): uma por operadora que tem pelo menos uma mesa ativa, da maior para a menor no dia
- * (empate: pelo nome). O total, o % do dia e o ritmo saem de `v_montagem_dia` (`producaoMontagem`): o que foi
+ * Raias da Montagem (SCRUM-54): uma por operadora que tem pelo menos uma mesa ativa, na ordem da primeira mesa
+ * dela (fixa, não depende da produção). O total, o % do dia e o ritmo saem de `v_montagem_dia` (`producaoMontagem`): o que foi
  * contado fica com a operadora da época, mesmo depois de trocar a mesa (CA4).
  */
 export function raiasDaMontagem(e: EstadoDoSetor, agora?: string): RaiaDaOperadora[] {
@@ -153,7 +153,9 @@ export function raiasDaMontagem(e: EstadoDoSetor, agora?: string): RaiaDaOperado
       temBotao: m.temBotao,
     });
   }
-  return [...porId.values()].toSorted((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, "pt-BR"));
+  // Ordem fixa: a da primeira mesa de cada operadora (o laço acima já anda por número de mesa). Produzir mais não
+  // muda o lugar da raia, para ela não pular de posição enquanto a operadora toca o botão.
+  return [...porId.values()];
 }
 
 export type ResumoDoDia = {

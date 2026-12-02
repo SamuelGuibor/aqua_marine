@@ -43,7 +43,7 @@ describe("lerPausasDoRH", () => {
     expect(d.primeiroDiaDoMes).toBe("2026-11-03");
     expect(d.pausas).toHaveLength(PAUSAS_DO_MES.length + PAUSAS_DE_ONTEM.length + PAUSAS_DE_HOJE.length);
     expect(d.dispensas).toEqual([{ setorId: "mon", dia: "2026-11-09" }]);
-    expect(d.config.minutos).toEqual({ inj: 10, mon: 15, tes: 15 });
+    expect(d.config.minutos).toEqual({ inj: 15, mon: 15, tes: 15 });
     expect(d.config.inicioJornada.inj).toBe("07:00");
     expect(d.config.categorias.map((c) => c.id)).toEqual([
       "manutencao",
