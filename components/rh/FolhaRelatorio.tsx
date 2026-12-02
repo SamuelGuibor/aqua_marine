@@ -18,6 +18,21 @@ import { formatarNumero } from "@/lib/formatar";
 //    rodapé fixo "página 1 de 1".
 //  · `impressao`: a página inteira em A4; todas as linhas, sem corte; linha de tabela nunca parte ao meio, o cabeçalho da
 //    tabela repete em cada página e o rodapé "Gerado em … · página N de M" é do Chromium (um rodapé aqui duplicaria).
+//    O cabeçalho da folha não depende da largura da tela (na impressão não há "tablet"): fica sempre em linha.
+//
+// Cores do papel: o Tailwind deste projeto tem a paleta fechada no protótipo (sem `white`, `black` nem `neutral-*`), então
+// a folha, que é papel branco e não parte do tema escuro, define as suas com valores explícitos, todas aqui.
+const PAPEL = {
+  fundo: "bg-[#ffffff]",
+  texto: "text-[#171717]",
+  apoio: "text-[#525252]",
+  fraco: "text-[#737373]",
+  regua: "border-[#000000]",
+  linhaForte: "border-[#d4d4d4]",
+  linha: "border-[#e5e5e5]",
+  tracejado: "border-[#a3a3a3]",
+  etiqueta: "bg-[#f0f0f0]",
+} as const;
 
 export type ModoDaFolha = "previa" | "impressao";
 
@@ -31,7 +46,7 @@ function Tabela({ bloco, modo }: { bloco: Bloco; modo: ModoDaFolha }) {
       <thead className={clsx(impressao && "table-header-group")}>
         <tr>
           {bloco.colunas.map((c, i) => (
-            <th key={c} className={clsx("border-b border-neutral-300 px-2 py-1 font-semibold text-neutral-600", i === 0 ? "text-left" : "text-right")}>
+            <th key={c} className={clsx("border-b px-2 py-1 font-semibold", PAPEL.linhaForte, PAPEL.apoio, i === 0 ? "text-left" : "text-right")}>
               {c}
             </th>
           ))}
@@ -40,7 +55,7 @@ function Tabela({ bloco, modo }: { bloco: Bloco; modo: ModoDaFolha }) {
       <tbody>
         {bloco.linhas.length === 0 && (
           <tr>
-            <td colSpan={bloco.colunas.length} className="px-2 py-1.5 text-neutral-500">
+            <td colSpan={bloco.colunas.length} className={clsx("px-2 py-1.5", PAPEL.fraco)}>
               Nada neste período.
             </td>
           </tr>
@@ -48,7 +63,7 @@ function Tabela({ bloco, modo }: { bloco: Bloco; modo: ModoDaFolha }) {
         {linhas.map((l, i) => (
           <tr key={i} className={clsx(impressao && "break-inside-avoid")}>
             {l.map((v, j) => (
-              <td key={j} className={clsx("border-b border-neutral-100 px-2 py-1", j === 0 ? "text-left" : "text-right tabular-nums")}>
+              <td key={j} className={clsx("border-b px-2 py-1", PAPEL.linha, j === 0 ? "text-left" : "text-right tabular-nums")}>
                 {v === null ? "—" : typeof v === "number" ? formatarNumero(v, Number.isInteger(v) ? 0 : 2) : v}
               </td>
             ))}
@@ -66,7 +81,7 @@ function Tabela({ bloco, modo }: { bloco: Bloco; modo: ModoDaFolha }) {
         <div className="overflow-x-auto">
           {tabela}
           {bloco.linhas.length > LINHAS_DA_PREVIA && (
-            <p className="px-2 pt-1 text-12 text-neutral-500">+ {bloco.linhas.length - LINHAS_DA_PREVIA} linhas no arquivo.</p>
+            <p className={clsx("px-2 pt-1 text-12", PAPEL.fraco)}>+ {bloco.linhas.length - LINHAS_DA_PREVIA} linhas no arquivo.</p>
           )}
         </div>
       )}
@@ -96,36 +111,41 @@ export function FolhaRelatorio({ modo, tipo, medida, setores, relatorio, periodo
   return (
     <div
       className={clsx(
-        "text-neutral-900",
-        impressao
-          ? "w-full bg-white"
-          : "mx-auto w-full max-w-[680px] rounded-6 bg-white px-4 py-[18px] tablet:px-9 tablet:py-8",
+        PAPEL.fundo,
+        PAPEL.texto,
+        impressao ? "w-full" : "mx-auto w-full max-w-[680px] rounded-6 px-4 py-[18px] tablet:px-9 tablet:py-8",
       )}
       {...(impressao ? { "data-folha": "impressao" } : { role: "img", "aria-label": "Prévia do relatório", "aria-busy": carregando })}
     >
-      <header className="flex flex-col gap-2 border-b-2 border-black pb-3 tablet:flex-row tablet:items-start tablet:justify-between">
+      <header
+        className={clsx(
+          "flex gap-2 border-b-2 pb-3",
+          PAPEL.regua,
+          impressao ? "flex-row items-start justify-between" : "flex-col tablet:flex-row tablet:items-start tablet:justify-between",
+        )}
+      >
         <div className="flex flex-col">
-          <span className="text-14 font-bold tracking-widest text-neutral-600">AQUAPULSE</span>
-          <h3 className="font-cond text-22 font-extrabold tablet:text-28">{NOME_DO_TIPO[tipo]}</h3>
+          <span className={clsx("text-14 font-bold tracking-widest", PAPEL.apoio)}>AQUAPULSE</span>
+          <h3 className={clsx("font-cond font-extrabold", impressao ? "text-28" : "text-22 tablet:text-28")}>{NOME_DO_TIPO[tipo]}</h3>
         </div>
-        <div className="flex flex-col tablet:items-end">
+        <div className={clsx("flex flex-col", impressao ? "items-end" : "tablet:items-end")}>
           <b className="text-16">{titulo}</b>
-          <span className="text-14 text-neutral-600">{sub}</span>
+          <span className={clsx("text-14", PAPEL.apoio)}>{sub}</span>
         </div>
       </header>
       <p className="flex flex-wrap gap-2 py-3 text-14">
-        <span className="rounded-full bg-neutral-100 px-3 py-0.5">{medida === null ? "Todas as medidas" : `${medida} m`}</span>
-        <span className="rounded-full bg-neutral-100 px-3 py-0.5">
+        <span className={clsx("rounded-full px-3 py-0.5", PAPEL.etiqueta)}>{medida === null ? "Todas as medidas" : `${medida} m`}</span>
+        <span className={clsx("rounded-full px-3 py-0.5", PAPEL.etiqueta)}>
           {setores.length === 3 ? "Todos os setores" : setores.length === 0 ? "Nenhum setor" : setores.map((s) => NOME_DO_SETOR[s]).join(" · ")}
         </span>
       </p>
       {vazio ? (
-        <div className="rounded-10 border border-dashed border-neutral-400 px-4 py-8 text-center text-16 text-neutral-600">{vazio}</div>
+        <div className={clsx("rounded-10 border border-dashed px-4 py-8 text-center text-16", PAPEL.tracejado, PAPEL.apoio)}>{vazio}</div>
       ) : (
         <div className="flex flex-col gap-4">{relatorio?.blocos.map((b) => <Tabela key={b.id} bloco={b} modo={modo} />)}</div>
       )}
       {!impressao && (
-        <footer className="mt-4 border-t border-neutral-200 pt-2 text-12 text-neutral-500">
+        <footer className={clsx("mt-4 border-t pt-2 text-12", PAPEL.linha, PAPEL.fraco)}>
           {geradoEm ? `Gerado em ${dataHoraDoRodape(geradoEm)} · página 1 de 1` : ""}
         </footer>
       )}
