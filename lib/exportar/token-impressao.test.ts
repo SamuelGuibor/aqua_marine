@@ -4,6 +4,7 @@ import type { FiltrosExportar } from "../dominio/exportar";
 import {
   conferirTokenDeImpressao,
   gerarTokenDeImpressao,
+  podeAbrirImpressao,
   segredoDeImpressao,
   VALIDADE_DO_TOKEN_MS,
 } from "./token-impressao";
@@ -12,9 +13,10 @@ const SEGREDO = segredoDeImpressao({ AUTH_SECRET: "x".repeat(44) }) as string;
 const OUTRO = segredoDeImpressao({ AUTH_SECRET: "y".repeat(44) }) as string;
 const AGORA = new Date("2026-12-02T12:00:00Z");
 
+const trecho = { de: "2026-11-01", ate: "2026-11-30" };
 const filtros: FiltrosExportar = {
   tipo: "mensal",
-  periodo: { tipo: "datas", de: "2026-11-01", ate: "2026-11-30" },
+  periodo: { tipo: "anterior" },
   medida: null,
   setores: ["inj", "mon", "tes"],
   secoes: ["resumo", "setor"],
@@ -36,11 +38,12 @@ describe("segredoDeImpressao", () => {
 });
 
 describe("token de impressão", () => {
-  const token = gerarTokenDeImpressao({ filtros, geradoEm: AGORA }, SEGREDO, AGORA);
+  const token = gerarTokenDeImpressao({ filtros, trecho, geradoEm: AGORA }, SEGREDO, AGORA);
 
-  it("volta os mesmos filtros e o instante do pedido", () => {
+  it("volta os mesmos filtros, o trecho e o instante do pedido", () => {
     const carga = conferirTokenDeImpressao(token, SEGREDO, AGORA);
     expect(carga?.filtros).toEqual(filtros);
+    expect(carga?.trecho).toEqual(trecho);
     expect(carga?.geradoEm.toISOString()).toBe(AGORA.toISOString());
   });
 
@@ -67,10 +70,32 @@ describe("token de impressão", () => {
     expect(conferirTokenDeImpressao(`${novo}.${assinatura}`, SEGREDO, AGORA)).toBeNull();
   });
 
-  it("recusa filtros inválidos e período não resolvido, mesmo bem assinados", () => {
-    const semPeriodo = gerarTokenDeImpressao({ filtros: { ...filtros, periodo: { tipo: "mes" } }, geradoEm: AGORA }, SEGREDO, AGORA);
-    expect(conferirTokenDeImpressao(semPeriodo, SEGREDO, AGORA)).toBeNull();
-    const semSetor = gerarTokenDeImpressao({ filtros: { ...filtros, setores: ["xxx" as never] }, geradoEm: AGORA }, SEGREDO, AGORA);
+  it("recusa filtros ou trecho inválidos, mesmo bem assinados", () => {
+    const semSetor = gerarTokenDeImpressao({ filtros: { ...filtros, setores: ["xxx" as never] }, trecho, geradoEm: AGORA }, SEGREDO, AGORA);
     expect(conferirTokenDeImpressao(semSetor, SEGREDO, AGORA)).toBeNull();
+    const invertido = gerarTokenDeImpressao({ filtros, trecho: { de: "2026-11-30", ate: "2026-11-01" }, geradoEm: AGORA }, SEGREDO, AGORA);
+    expect(conferirTokenDeImpressao(invertido, SEGREDO, AGORA)).toBeNull();
+    const torto = gerarTokenDeImpressao({ filtros, trecho: { de: "ontem", ate: "hoje" }, geradoEm: AGORA }, SEGREDO, AGORA);
+    expect(conferirTokenDeImpressao(torto, SEGREDO, AGORA)).toBeNull();
+  });
+});
+
+describe("podeAbrirImpressao (o que o proxy confere)", () => {
+  const token = gerarTokenDeImpressao({ filtros, trecho, geradoEm: AGORA }, SEGREDO, AGORA);
+
+  it("abre o tipo do token com o token válido", () => {
+    expect(podeAbrirImpressao("/relatorio/mensal", token, SEGREDO, AGORA)).toBe(true);
+    expect(podeAbrirImpressao("/relatorio/mensal/", token, SEGREDO, AGORA)).toBe(true);
+  });
+
+  it("nega sem token, adulterado, vencido, de outro tipo, de outro caminho e sem segredo", () => {
+    const tarde = new Date(AGORA.getTime() + VALIDADE_DO_TOKEN_MS + 1);
+    expect(podeAbrirImpressao("/relatorio/mensal", null, SEGREDO, AGORA)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio/mensal", token.slice(0, -2) + "xx", SEGREDO, AGORA)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio/mensal", token, SEGREDO, tarde)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio/perdas", token, SEGREDO, AGORA)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio", token, SEGREDO, AGORA)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio/mensal/outro", token, SEGREDO, AGORA)).toBe(false);
+    expect(podeAbrirImpressao("/relatorio/mensal", token, null, AGORA)).toBe(false);
   });
 });

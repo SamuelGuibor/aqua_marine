@@ -1,8 +1,11 @@
 // Token da página de impressão do relatório (SCRUM-83): `<carga em base64url>.<HMAC-SHA256>`, válido por 5 minutos.
-// A carga leva os filtros já com o período resolvido e o instante em que o pedido foi feito; nada é guardado no banco.
+// A carga leva os filtros (com a escolha de período original, para o título sair como o da prévia), o trecho já resolvido
+// (`de`..`ate`, calculado no pedido: a página nunca refaz a conta com a hora dela) e o instante do pedido; nada é guardado no banco.
 // A página `/relatorio/<tipo>?t=<token>` só mostra dado com um token válido (o Chromium da Lambda não tem sessão).
 // Puro (sem banco e sem Next). Nunca imprima o token nem o segredo.
 import { createHmac, timingSafeEqual } from "node:crypto";
+
+import { z } from "zod";
 
 import type { FiltrosExportar } from "../dominio/exportar";
 import { entradaExportar } from "../validacao/exportar";
@@ -25,8 +28,10 @@ export function segredoDeImpressao(env: Record<string, string | undefined> = pro
 }
 
 export type CargaDeImpressao = {
-  /** Filtros do pedido, com o período já resolvido em `datas`. */
+  /** Filtros do pedido, como o painel os mandou. */
   filtros: FiltrosExportar;
+  /** O período resolvido no pedido (ambos os dias incluídos). */
+  trecho: { de: string; ate: string };
   /** Instante do pedido (vai no rodapé "Gerado em"). */
   geradoEm: Date;
 };
@@ -35,10 +40,13 @@ const assinar = (corpo: string, segredo: string) => createHmac("sha256", segredo
 
 export function gerarTokenDeImpressao(carga: CargaDeImpressao, segredo: string, agora: Date = new Date()): string {
   const corpo = Buffer.from(
-    JSON.stringify({ f: carga.filtros, g: carga.geradoEm.toISOString(), e: agora.getTime() + VALIDADE_DO_TOKEN_MS }),
+    JSON.stringify({ f: carga.filtros, t: carga.trecho, g: carga.geradoEm.toISOString(), e: agora.getTime() + VALIDADE_DO_TOKEN_MS }),
   ).toString("base64url");
   return `${corpo}.${assinar(corpo, segredo)}`;
 }
+
+const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const trechoDoToken = z.object({ de: dia, ate: dia });
 
 const FORMATO = /^([A-Za-z0-9_-]{1,4096})\.([A-Za-z0-9_-]{43})$/;
 
@@ -61,13 +69,28 @@ export function conferirTokenDeImpressao(
     return null;
   }
   if (typeof bruto !== "object" || bruto === null) return null;
-  const { f, g, e } = bruto as { f?: unknown; g?: unknown; e?: unknown };
+  const { f, t, g, e } = bruto as { f?: unknown; t?: unknown; g?: unknown; e?: unknown };
   if (typeof e !== "number" || !Number.isFinite(e) || agora.getTime() > e) return null;
   if (typeof g !== "string") return null;
   const geradoEm = new Date(g);
   if (Number.isNaN(geradoEm.getTime())) return null;
-  // O período tem de vir resolvido: a página nunca recalcula "mês" ou "7 dias" com a hora dela.
   const filtros = entradaExportar.safeParse(f);
-  if (!filtros.success || filtros.data.periodo.tipo !== "datas") return null;
-  return { filtros: filtros.data, geradoEm };
+  const trecho = trechoDoToken.safeParse(t);
+  if (!filtros.success || !trecho.success || trecho.data.de > trecho.data.ate) return null;
+  return { filtros: filtros.data, trecho: trecho.data, geradoEm };
+}
+
+/**
+ * Quem pode abrir uma página de impressão: só `/relatorio/<tipo>` com um token válido DAQUELE tipo. É o que o proxy.ts
+ * confere (responde 401 no resto); a página confere de novo.
+ */
+export function podeAbrirImpressao(
+  caminho: string,
+  token: string | null | undefined,
+  segredo: string | null,
+  agora: Date = new Date(),
+): boolean {
+  const partes = /^\/relatorio\/([a-z_]+)\/?$/.exec(caminho);
+  if (!partes || !segredo) return false;
+  return conferirTokenDeImpressao(token, segredo, agora)?.filtros.tipo === partes[1];
 }
