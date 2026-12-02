@@ -132,7 +132,7 @@ describe("resumoAgora no banco", () => {
       parada: {
         tipo: "parado_sem_motivo",
         desde: "2026-11-27T17:10:00.000Z",
-        avisoEm: "2026-11-27T17:20:00.000Z",
+        avisoEm: "2026-11-27T17:25:00.000Z",
         minutosLimite: 15,
       },
       versao: 12,
