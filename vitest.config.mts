@@ -1,7 +1,8 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
 // Sem excluir .worktrees, o `npm test` da pasta principal rodaria os testes de todos os cards.
-const fora = [...configDefaults.exclude, ".next/**", ".worktrees/**"];
+// `services/**` é projeto à parte (Lambda de PDF, SCRUM-83) com testes do próprio Node (`node --test`), no job do CI dele.
+const fora = [...configDefaults.exclude, ".next/**", ".worktrees/**", "services/**"];
 
 export default defineConfig({
   // Lê o atalho `@/` direto do tsconfig.json.
