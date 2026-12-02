@@ -7,7 +7,7 @@ import { Icone, type NomeIcone } from "@/components/base";
 import { EFEITO_TOQUE } from "@/components/base/estilos";
 import { NOMES_DE_ICONE } from "@/components/base/Icone";
 import type { CategoriaDePausa } from "@/lib/consultas/setor";
-import type { Escolha } from "@/lib/tablet/pausa";
+import { descricaoObrigatoria, type Escolha } from "@/lib/tablet/pausa";
 
 // "Por que parou?" (SCRUM-60): categoria → motivo da categoria → descrição opcional, porte botões (o aviso do
 // tablet). Controlado: a escolha fica com quem usa (o rodapé do aviso precisa dela). Escolher categoria limpa o
@@ -39,7 +39,7 @@ export function FluxoMotivo({ categorias, valor, aoMudar, exemplo }: FluxoMotivo
   const id = useId();
   const cat = categorias.find((c) => c.id === valor.categoriaId) ?? null;
   const temLista = Boolean(cat && cat.motivos.length > 0);
-  const rotuloDescricao = !cat || temLista ? "3. DESCRIÇÃO · OPCIONAL" : cat.id === "outro" ? "2. O QUE ACONTECEU? · OPCIONAL" : "2. DESCRIÇÃO · OPCIONAL";
+  const rotuloDescricao = !cat || temLista ? "3. DESCRIÇÃO · OPCIONAL" : descricaoObrigatoria(cat.id) ? "2. O QUE ACONTECEU? · OBRIGATÓRIO" : "2. DESCRIÇÃO · OPCIONAL";
 
   return (
     <div className="flex flex-col gap-4 tablet:gap-[18px]">
@@ -110,6 +110,7 @@ export function FluxoMotivo({ categorias, valor, aoMudar, exemplo }: FluxoMotivo
           id={`${id}-desc`}
           rows={2}
           maxLength={500}
+          required={Boolean(cat && descricaoObrigatoria(cat.id))}
           value={valor.descricao}
           onChange={(ev) => aoMudar({ ...valor, descricao: ev.target.value })}
           placeholder={exemplo}
