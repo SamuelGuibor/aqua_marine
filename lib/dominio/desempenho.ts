@@ -181,6 +181,8 @@ export type EntradaDesempenho = {
   historicos: Readonly<Record<SetorId, HistoricoDoSetor>>;
   extras: ExtrasDoDesempenho;
   config: ConfigDoDesempenho;
+  /** Trecho livre (Exportar, SCRUM-81): substitui o do período. `hoje` deve ser o dia seguinte a `ate` (ou o hoje real). */
+  trecho?: { de: string; ate: string };
 };
 
 // ---------------------------------------------------------------------------
@@ -384,7 +386,7 @@ export function paradasPorMotivo(pausas: readonly PausaDoPeriodo[], paradoMin: n
 
 export function montarDesempenho(e: EntradaDesempenho): Desempenho {
   const { periodo, hoje, historicos, extras, config } = e;
-  const { de, ate } = trechoDoPeriodo(periodo, hoje);
+  const { de, ate } = e.trecho ?? trechoDoPeriodo(periodo, hoje);
   const dentro = (dia: string) => dia >= de && dia <= ate && dia < hoje;
   const diasDe = (s: SetorId) => historicos[s].dias.filter((d) => dentro(d.dia)).toSorted((a, b) => a.dia.localeCompare(b.dia));
   const porSetor = { inj: diasDe("inj"), mon: diasDe("mon"), tes: diasDe("tes") } as const;
