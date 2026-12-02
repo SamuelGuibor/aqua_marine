@@ -105,11 +105,11 @@ describe("contas da Montagem (CA3 do SCRUM-54)", () => {
     expect(numeros).toEqual([1, 2, 3, 4]);
   });
 
-  it("reordena ao vivo: Maria passa a Maiara", () => {
+  it("ordem fixa: produzir mais não muda o lugar da raia (segue a primeira mesa)", () => {
     const depois = estadoDeExemplo({
       mesas: MESAS_DO_QUADRO.map((m) => (m.numero === 4 ? { ...m, placas: 45 } : m)),
     });
-    expect(raiasDaMontagem(depois).map((r) => r.nome)).toEqual(["Helena", "Maria", "Maiara"]);
+    expect(raiasDaMontagem(depois).map((r) => r.nome)).toEqual(["Helena", "Maiara", "Maria"]);
   });
 
   it("CA4: trocar a mesa 3 de operadora deixa as 44 com Maiara e a raia nova começa do zero", () => {
@@ -122,8 +122,8 @@ describe("contas da Montagem (CA3 do SCRUM-54)", () => {
     // Maiara saiu da mesa: sem raia, mas as 44 continuam no total do dia e no % das outras.
     expect(raias.map((r) => [r.nome, r.total])).toEqual([
       ["Helena", 52],
-      ["Maria", 31],
       ["Joana", 2],
+      ["Maria", 31],
     ]);
     expect(resumoDoDia(trocada).total).toBe(129);
     expect(raias.find((r) => r.operadoraId === idDaOperadora("Joana"))?.mesas[0].quantidade).toBe(2);

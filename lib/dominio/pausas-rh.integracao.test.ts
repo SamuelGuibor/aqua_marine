@@ -144,7 +144,7 @@ describe("salvarMotivosERegrasNoBanco (SCRUM-79)", () => {
 
   it("minutos fora de 5..60 ou fora do passo de 5 são recusados e nada é gravado (CA2)", async () => {
     for (const m of [0, 65, 12]) expect(await salvar({ minutos: { inj: m } })).toEqual({ ok: false, erro: "minutos_invalidos" });
-    expect(await salvar({ minutos: { inj: 10, mon: 15, tes: 15 } })).toEqual({ ok: true, tags: [], mudou: false });
+    expect(await salvar({ minutos: { inj: 15, mon: 15, tes: 15 } })).toEqual({ ok: true, tags: [], mudou: false });
     expect(await um("select count(*)::int as n from registro_acao where acao = 'pausa.regra_alterada'")).toEqual({ n: 0 });
   });
 
@@ -156,7 +156,7 @@ describe("salvarMotivosERegrasNoBanco (SCRUM-79)", () => {
       atualizado_por: rh,
     });
     const acao = await um<Record<string, unknown>>("select * from registro_acao where acao = 'pausa.regra_alterada'");
-    expect(acao).toMatchObject({ usuario_id: rh, entidade: "setor_config", entidade_id: "inj", antes: { minutosAvisoParada: 10 }, depois: { minutosAvisoParada: 20 } });
+    expect(acao).toMatchObject({ usuario_id: rh, entidade: "setor_config", entidade_id: "inj", antes: { minutosAvisoParada: 15 }, depois: { minutosAvisoParada: 20 } });
     const depois = await lerVersoes(leitor);
     expect(depois.inj).toBe((versoes.inj ?? 0) + 1);
     expect(depois.mon).toBe(versoes.mon);

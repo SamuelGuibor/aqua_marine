@@ -5,7 +5,7 @@
 import type { SetorId } from "./tablets";
 
 /** `setor_config.minutos_aviso_parada` do seed; vale quando o setor não tem linha de configuração. */
-export const MINUTOS_AVISO_PADRAO: Readonly<Record<SetorId, number>> = { inj: 10, mon: 15, tes: 15 };
+export const MINUTOS_AVISO_PADRAO: Readonly<Record<SetorId, number>> = { inj: 15, mon: 15, tes: 15 };
 
 /** Nome que a tela mostra quando a pausa aberta não tem categoria. */
 export const SEM_MOTIVO = "Sem motivo";
