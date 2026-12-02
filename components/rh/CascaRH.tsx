@@ -3,6 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { ProvedorMenuRH } from "./MenuRH";
 import { type AbaRH, NavegacaoRH } from "./NavegacaoRH";
 import { PainelExportar } from "./PainelExportar";
+import { PainelMetas } from "./PainelMetas";
 
 // Casca das telas do RH (SCRUM-66): "tela que cabe" (docs/larguras.md) com a barra do RH e o miolo.
 // A página inteira rola em todas as larguras; no celular o topo e a barra de abas ficam parados e o miolo
@@ -28,8 +29,10 @@ export function CascaRH({
         </main>
       </div>
       {/* Painel Exportar (SCRUM-82): `?painel=exportar`, por cima de qualquer tela do RH. */}
+      {/* Painel Metas (SCRUM-80): `?painel=metas`, por cima de qualquer tela do RH. */}
       <Suspense fallback={null}>
         <PainelExportar />
+        <PainelMetas />
       </Suspense>
     </ProvedorMenuRH>
   );
