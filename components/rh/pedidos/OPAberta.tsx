@@ -13,7 +13,7 @@ import { atendidosDaOP, progressoDaOP } from "@/lib/dominio/ordens";
 import { formatarDataCompleta, formatarMedida, formatarNumero, plural } from "@/lib/formatar";
 
 import { type AcoesPedidos, lerInteiro, mensagemDoErro, novoIdem } from "./acoes";
-import { etapasDaOP } from "./contas";
+import { estadoVisivel, etapasDaOP } from "./contas";
 import { ErroGeral, PAINEL, Rodape } from "./Formularios";
 import { ChipEstadoOP } from "./OrdensDeProducao";
 
@@ -68,7 +68,7 @@ export function OPAberta(props: OPAbertaProps) {
           </button>
           <h2 id={idTitulo} className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
             <span className="font-cond text-34 font-extrabold leading-none">{op?.codigo}</span>
-            {op && <ChipEstadoOP estado={op.estado} />}
+            {op && <ChipEstadoOP estado={estadoVisivel(op)} />}
           </h2>
           <button
             type="button"
