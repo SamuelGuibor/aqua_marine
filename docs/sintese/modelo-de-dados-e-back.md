@@ -736,7 +736,7 @@ Toda escrita de tablet, botão e correção passa por `aplicarOperacao(tx, opera
 | `GET /api/agora?v=` | `area`, `setores`, `rh-agora`, `rh-pausas` (Setores agora), `mesas`, TV | sessão RH/Admin **ou** token de tablet | — | — (nunca cacheado) |
 | `GET /api/historico/[setor]/csv?periodo&medida` | `hist-injetora`, `hist-montagem`, `hist-teste` | tablet do setor ou sessão | — | grava `exportacao` |
 | `GET /api/exportar/[id]` | `rh-exportar` (baixar o arquivo gerado) | sessão RH/Admin | — | — |
-| `GET /relatorio/imprimir?t=` | serviço de PDF no Railway (Chromium abre esta página) | token curto assinado com `PDF_SERVICE_TOKEN` (5 min) | — | — |
+| `GET /relatorio/<tipo>?t=` | serviço de PDF na AWS Lambda (Chromium abre esta página) | token curto assinado com `PDF_SERVICE_TOKEN` (5 min) | — | — |
 | `GET /api/health` | UptimeRobot | nenhuma | — | sem cache; faz `select 1` e devolve versão do app |
 | `GET /api/cron/fechar-dia` | Vercel Cron (diário) | `Authorization: Bearer CRON_SECRET` | fecha só jornada ainda aberta | `dia:*` do dia fechado, `mes:*` |
 | `GET /api/cron/relatorio-mensal` | Vercel Cron (dia 1º) | `CRON_SECRET` | não reenvia se `ultimo_envio_em` é do mês | — |
@@ -787,7 +787,7 @@ Os filtros de medida, setor, operadora e origem do RH são aplicados **no client
 
 ### 3.5 PDF, Excel, CSV e e-mail
 - **CSV e Excel**: gerados no próprio app (`xlsx`), a partir das mesmas consultas da prévia. CSV com `;`, UTF-8 com BOM, decimal com vírgula **[padrão proposto]**.
-- **PDF**: a prévia do painel e o documento são **o mesmo componente** (`/relatorio/imprimir`). O app pede ao serviço do Railway (`PDF_SERVICE_URL`, cabeçalho com `PDF_SERVICE_TOKEN`) que abra essa URL com um token curto e devolva o PDF; o app guarda no S3 e registra em `exportacao`.
+- **PDF**: a prévia do painel e o documento são **o mesmo componente** (`/relatorio/<tipo>`). O app pede ao serviço da AWS Lambda (`PDF_SERVICE_URL`, cabeçalho com `PDF_SERVICE_TOKEN`) que abra essa URL com um token curto e devolva o PDF; o app guarda no S3 e registra em `exportacao`.
 - **Mensal**: o cron do dia 1º gera o "Relatório mensal" do mês anterior e envia pelo Resend para `relatorio_agendado.destinatarios`.
 
 ---

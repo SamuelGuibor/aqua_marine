@@ -9,7 +9,7 @@
 - Banco: as 30 tabelas já existem (migrations 0001 a 0003); antes de pensar em migration, veja `docs/banco.md`.
 - 3 setores: Injetora, Montagem, Teste & Embalagem (Teste e Embalagem são UM setor).
 - Tablet horizontal 1280×800 é o aparelho do operador; toda tela funciona também em 1440, 800×1280 e 390.
-- Stack: Next.js + Drizzle + Neon, Auth.js, Serwist + Dexie (offline), PDF no Railway, backup no S3.
+- Stack: Next.js + Drizzle + Neon, Auth.js, Serwist + Dexie (offline), PDF numa AWS Lambda (`services/pdf`), backup no S3.
 - Cada mudança é ligada a um card do Jira (SCRUM-xx) no nome da branch e no commit.
 - Tema escuro do protótipo; nada de cor nova sem motivo.
 

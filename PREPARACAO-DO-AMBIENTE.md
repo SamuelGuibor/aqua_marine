@@ -15,7 +15,7 @@ Tudo o que precisa estar pronto **antes da primeira linha de código**: contas, 
 | App (telas, API, PWA) | **Vercel** | Next.js publicado em `*.vercel.app`, preview a cada PR | gratuito |
 | Banco de dados | **Neon** | Postgres; branch `main` (produção) e `dev` | gratuito |
 | Login | **Auth.js** (dentro do app) | senha do RH/Admin e token de cada tablet | — |
-| PDFs do Exportar | **Railway** | serviço Node + Chromium que gera o PDF | ~US$ 5/mês |
+| PDFs do Exportar | **AWS Lambda** | imagem de container com Chromium (`services/pdf/`), Function URL protegida por token | ~US$ 0 a 1/mês |
 | Backup e arquivos | **AWS S3** | `pg_dump` noturno do Neon + arquivos gerados | poucos reais/mês |
 | E-mail do relatório mensal | **Resend** | envio do PDF todo dia 1º | gratuito |
 | Uso | **PostHog** | quem usa cada tela e quando | gratuito |
@@ -36,7 +36,6 @@ Use **um e-mail só para o projeto** em todas (facilita entregar tudo para a Aqu
 - [ ] **GitHub**: o repositório já existe; deixe-o privado.
 - [ ] **Vercel**: entre com o GitHub (plano Hobby).
 - [ ] **Neon**: entre com o GitHub; região **AWS São Paulo (sa-east-1)**, ou a mais próxima disponível.
-- [ ] **Railway**: entre com o GitHub (plano Hobby).
 - [ ] **AWS**: conta já usada pela AWS CLI desta máquina; criar só o bucket e um usuário IAM (passo 7).
 - [ ] **Resend**: e-mail de envio do relatório mensal.
 - [ ] **PostHog**: projeto `aquapulse` (região US ou EU).
@@ -53,13 +52,13 @@ Já instalado nesta máquina: Git 2.46, Node 26 + npm 12, pnpm 10, AWS CLI 2, VS
 ```powershell
 winget install --id GitHub.cli -e
 winget install --id Google.PlatformTools -e   # adb, para depurar o Chrome do tablet
-npm install -g vercel @railway/cli neonctl
+npm install -g vercel neonctl
 ```
 
 Feche e abra o terminal e confira:
 
 ```powershell
-gh --version; vercel --version; railway --version; neonctl --version; adb version
+gh --version; vercel --version; neonctl --version; adb version
 ```
 
 Extensões do VS Code:
@@ -78,13 +77,12 @@ Login nas CLIs:
 ```powershell
 gh auth login
 vercel login
-railway login
 neonctl auth
 aws configure   # só se ainda não estiver configurado; região sa-east-1
 ```
 
 - [x] Todas as CLIs respondem `--version`
-- [ ] Todas logadas (feito: `gh`, `neonctl`, `vercel` · falta: `railway`, `aws configure`)
+- [ ] Todas logadas (feito: `gh`, `neonctl`, `vercel` · falta: `aws configure`)
 - [x] Extensões instaladas (a do PlatformIO baixa o toolchain do ESP32 na primeira abertura)
 
 ---
@@ -106,7 +104,7 @@ Estrutura que o projeto vai ter (o app fica na raiz, como já está):
 aqua_marine/
 ├─ app/                    # telas e rotas de API do Next.js
 ├─ lib/                    # banco (Drizzle), auth, regras (meta, placas por pacote, pausas)
-├─ services/pdf/           # serviço de PDF que roda no Railway (package.json próprio)
+├─ services/pdf/           # serviço de PDF (AWS Lambda, imagem de container; package.json próprio)
 ├─ firmware/botao-esp32/   # projeto PlatformIO dos botões
 ├─ .github/workflows/      # CI e backup noturno para o S3
 ├─ docs/                   # decisões, prints do protótipo
@@ -141,7 +139,8 @@ DATABASE_URL_UNPOOLED=   # conexão direta (migrations e pg_dump)
 # Login (Auth.js)
 AUTH_SECRET=             # gerar com: npx auth secret
 
-# PDF (Railway)
+# PDF (AWS Lambda)
+APP_URL=                 # endereço público do app
 PDF_SERVICE_URL=
 PDF_SERVICE_TOKEN=       # segredo compartilhado entre o app e o serviço de PDF
 
@@ -205,9 +204,9 @@ ESP32_PULSO_SEGREDO=     # assina o token de cada botão cadastrado no Admin
 
 ---
 
-## 8. Railway (PDF), e-mail e métricas
+## 8. AWS Lambda (PDF), e-mail e métricas
 
-**Railway**: criar o serviço `pdf` apontando para `services/pdf/` do repositório, com imagem que já traz o Chromium (Playwright). O app chama `PDF_SERVICE_URL` com o `PDF_SERVICE_TOKEN`; sem token, o serviço recusa.
+**AWS Lambda (PDF)**: o serviço de `services/pdf/` roda numa Lambda com imagem de container (Chromium), em `sa-east-1`, fora de VPC (evita NAT Gateway), com Function URL de autenticação `NONE`. O app chama `PDF_SERVICE_URL` com o `PDF_SERVICE_TOKEN` no cabeçalho `Authorization`; sem o token, o serviço recusa (401), e ele só abre endereços do próprio app (`ORIGENS_PERMITIDAS`). Os PDFs gerados ficam no S3 (`exportacoes/`, apagados com 30 dias). Passo a passo (ECR, imagem, Lambda, Function URL, variáveis): `services/pdf/README.md`.
 
 **Resend**: verificar o remetente e testar um envio para o seu e-mail.
 
@@ -307,7 +306,7 @@ Os outros 30% são pagos na assinatura.
 | 10 | RH · Desempenho | metas do mês; por dia; composição; eficiência e placas por pacote; registros | 1 |
 | 11 | RH · Pedidos e estoque | estoque por medida; Ordens de Produção; movimentações | 1 |
 | 12 | RH · Pausas | tempo parado por motivo; linha do tempo; classificar parada sem motivo; motivos e regras | 1 |
-| 13 | Metas e Exportar | painel Metas; painel Exportar; serviço de PDF no Railway; envio mensal por e-mail | 1 |
+| 13 | Metas e Exportar | painel Metas; painel Exportar; serviço de PDF na AWS Lambda; envio mensal por e-mail | 1 |
 | 14 | Offline no tablet | fila local (IndexedDB) e envio quando o Wi-Fi volta; aviso de "sem conexão" | 1 |
 | 15 | Botões ESP32 | firmware; endpoint `POST /api/pulsos`; instalação e teste na fábrica | 2 |
 | 16 | Publicação e operação | produção na Vercel; backup noturno no S3 + restauração testada; UptimeRobot; checklist de aceite | 3 |
@@ -331,7 +330,7 @@ Crie `CLAUDE.md` na raiz com o contexto que o Claude precisa em toda sessão:
 - Especificação: protótipo https://claude.ai/artifact/LFC3oCvfAfdz288hmVFxNv (quadros Tela-* e RH2-*).
 - 3 setores: Injetora, Montagem, Teste & Embalagem (Teste e Embalagem são UM setor).
 - Tablet horizontal 1280×800 é o aparelho do operador; toda tela funciona também em 1440, 800×1280 e 390.
-- Stack: Next.js + Drizzle + Neon, Auth.js, Serwist + Dexie (offline), PDF no Railway, backup no S3.
+- Stack: Next.js + Drizzle + Neon, Auth.js, Serwist + Dexie (offline), PDF numa AWS Lambda, backup no S3.
 - Cada mudança é ligada a um card do Jira (AQUA-xx) no nome da branch e no commit.
 - Tema escuro do protótipo; nada de cor nova sem motivo.
 ```
