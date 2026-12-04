@@ -17,15 +17,17 @@ import {
   CONCLUIDAS_VISIVEIS,
   type DadosDaTela,
   ESTADOS_OP,
+  ESTADOS_FINAIS,
   type EstadoVisivel,
+  estadoVisivel,
   type FiltroMedida,
   opsPorEstado,
   TITULO_ESTADO,
   VAZIO_ESTADO,
 } from "./contas";
 
-// Bloco "Ordens de produção" (SCRUM-75). No PC (≥ 1200) quadro de 3 colunas por estado com contagem; abaixo, abas
-// "Abertas", "Em produção", "Concluídas" e "Todas" (inicial) com contagem e a lista (2 colunas no tablet, 1 no
+// Bloco "Ordens de produção" (SCRUM-75). No PC (≥ 1200) quadro de 4 colunas por estado com contagem; abaixo, abas
+// "Abertas", "Em produção", "Concluídas", "Entregues" (concluída com tudo expedido) e "Todas" (inicial) com contagem e a lista (2 colunas no tablet, 1 no
 // celular). Os dois arranjos ficam no DOM e o CSS mostra um. As contagens contam o total por estado: não mudam com a
 // busca nem com o filtro de medida. O card inteiro é um botão que abre a OP (`?op=`).
 
@@ -33,6 +35,7 @@ export const TOM_ESTADO: Record<EstadoVisivel, string> = {
   aberta: "bg-azulejo-botao text-texto-2",
   em_producao: "bg-cartao-selecionado text-acao-claro-2",
   concluida: "bg-boa-fundo text-boa-claro",
+  entregue: "bg-boa text-texto-branco",
 };
 
 export function ChipEstadoOP({ estado, className }: { estado: EstadoVisivel; className?: string }) {
@@ -45,12 +48,13 @@ export function ChipEstadoOP({ estado, className }: { estado: EstadoVisivel; cla
 
 function CardOP({ op, medida, aoAbrir }: { op: OPDoPedido; medida: number | null; aoAbrir: (op: OPDoPedido) => void }) {
   const atendidos = atendidosDaOP(op);
+  const estado = estadoVisivel(op);
   return (
     <button
       type="button"
       data-op={op.codigo}
       onClick={() => aoAbrir(op)}
-      aria-label={`${op.codigo}, ${CHIP_ESTADO[op.estado]}, ${op.cliente ?? "Sem cliente"}, pacotes ${atendidos} de ${op.pedidos}`}
+      aria-label={`${op.codigo}, ${CHIP_ESTADO[estado]}, ${op.cliente ?? "Sem cliente"}, pacotes ${atendidos} de ${op.pedidos}`}
       className={clsx(
         "flex w-full min-w-0 flex-col gap-2 rounded-14 border border-borda bg-fundo p-[14px] text-left hover:bg-cartao-hover",
         EFEITO_TOQUE,
@@ -58,7 +62,7 @@ function CardOP({ op, medida, aoAbrir }: { op: OPDoPedido; medida: number | null
     >
       <span className="flex w-full flex-wrap items-center justify-between gap-2">
         <b className="font-cond text-22 font-extrabold leading-none">{op.codigo}</b>
-        <ChipEstadoOP estado={op.estado} />
+        <ChipEstadoOP estado={estado} />
       </span>
       <span className="w-full truncate text-15 text-texto-2">{op.cliente ?? "Sem cliente"}</span>
       <span className="flex flex-wrap gap-1.5">
@@ -106,33 +110,38 @@ export type OrdensDeProducaoProps = {
 export function OrdensDeProducao({ dados, filtro, aoAbrir, buscaInicial = "", abaInicial = "todas", className }: OrdensDeProducaoProps) {
   const [busca, setBusca] = useState(buscaInicial);
   const [aba, setAba] = useState<AbaOP>(abaInicial);
-  const [todasConcluidas, setTodasConcluidas] = useState(false);
+  const [todasFinais, setTodasFinais] = useState<Partial<Record<EstadoVisivel, boolean>>>({});
   const porEstado = opsPorEstado(dados, { busca, filtro });
   const filtrando = busca.trim() !== "" || filtro !== null;
   const metros = (id: number) => dados.medidas.find((m) => m.id === id)?.comprimentoM ?? null;
-  const total = dados.contagens.aberta + dados.contagens.em_producao + dados.contagens.concluida;
+  const total = ESTADOS_OP.reduce((s, e) => s + dados.contagens[e], 0);
   const vazio = (e: AbaOP) => (filtrando ? "nenhuma OP encontrada" : VAZIO_ESTADO[e]);
 
   const lista = (e: EstadoVisivel) => {
     const ops = porEstado[e];
-    return e === "concluida" && !todasConcluidas ? ops.slice(0, CONCLUIDAS_VISIVEIS) : ops;
+    return ESTADOS_FINAIS.includes(e) && !todasFinais[e] ? ops.slice(0, CONCLUIDAS_VISIVEIS) : ops;
   };
-  const verTodas = (e: EstadoVisivel | "todas") =>
-    (e === "concluida" || e === "todas") && porEstado.concluida.length > CONCLUIDAS_VISIVEIS ? (
+  const botaoVerTodas = (e: EstadoVisivel, comNome: boolean) =>
+    porEstado[e].length > CONCLUIDAS_VISIVEIS ? (
       <button
+        key={e}
         type="button"
-        onClick={() => setTodasConcluidas((v) => !v)}
+        onClick={() => setTodasFinais((v) => ({ ...v, [e]: !v[e] }))}
         className="h-toque inline-flex items-center justify-center rounded-10 border border-borda-controle px-3.5 text-15 font-semibold hover:bg-cartao-selecionado"
       >
-        {todasConcluidas ? `Ver só as ${CONCLUIDAS_VISIVEIS} mais recentes` : `Ver todas (${porEstado.concluida.length})`}
+        {todasFinais[e]
+          ? `Ver só as ${CONCLUIDAS_VISIVEIS} mais recentes${comNome ? ` (${TITULO_ESTADO[e].toLowerCase()})` : ""}`
+          : `Ver todas${comNome ? ` as ${TITULO_ESTADO[e].toLowerCase()}` : ""} (${porEstado[e].length})`}
       </button>
     ) : null;
+  const verTodas = (e: EstadoVisivel | "todas") =>
+    e === "todas" ? ESTADOS_FINAIS.map((f) => botaoVerTodas(f, true)) : ESTADOS_FINAIS.includes(e) ? botaoVerTodas(e, false) : null;
 
   const abas: { id: AbaOP; texto: string; n: number }[] = [
     ...ESTADOS_OP.map((e) => ({ id: e as AbaOP, texto: TITULO_ESTADO[e], n: dados.contagens[e] })),
     { id: "todas", texto: "Todas", n: total },
   ];
-  const daAba = aba === "todas" ? [...lista("aberta"), ...lista("em_producao"), ...lista("concluida")] : lista(aba);
+  const daAba = aba === "todas" ? ESTADOS_OP.flatMap(lista) : lista(aba);
 
   return (
     <section aria-labelledby="rh-pedidos-op" data-bloco="op" className={clsx(CLASSE_BLOCO, className)}>
@@ -149,8 +158,8 @@ export function OrdensDeProducao({ dados, filtro, aoAbrir, buscaInicial = "", ab
         />
       </div>
 
-      {/* PC: quadro de 3 colunas. */}
-      <div data-quadro-op="" className="hidden grid-cols-3 gap-3 pc:grid">
+      {/* PC: quadro de 4 colunas. */}
+      <div data-quadro-op="" className="hidden grid-cols-4 gap-3 pc:grid">
         {ESTADOS_OP.map((e) => (
           <div key={e} data-coluna-op={e} className="flex min-w-0 flex-col gap-2.5">
             <span className="flex items-center justify-between gap-2">

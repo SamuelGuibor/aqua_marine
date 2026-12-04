@@ -97,7 +97,7 @@ const PADRAO: Dados = {
   entradasPorDia: ENTRADAS,
   ultimaEntradaHoje: [{ medidaId: 2, em: "2026-11-10T12:45:00.000Z" }],
   ops: [OP15],
-  contagens: { aberta: 0, em_producao: 0, concluida: 1 },
+  contagens: { aberta: 0, em_producao: 0, concluida: 1, entregue: 0 },
   movimentacoes: MOVIMENTACOES,
 };
 
@@ -120,7 +120,7 @@ const VARIAS: Dados = {
   ],
   entradasPorDia: [...ENTRADAS, { dia: "2026-11-09", medidaId: 1, pacotes: 5 }, { dia: "2026-11-09", medidaId: 3, pacotes: 3 }],
   ops: VARIAS_OPS,
-  contagens: { aberta: 2, em_producao: 1, concluida: 2 },
+  contagens: { aberta: 2, em_producao: 1, concluida: 1, entregue: 1 },
   movimentacoes: [
     entrada(HOJE, 12),
     {
@@ -170,7 +170,7 @@ const LIMITE: Dados = {
       op(100 + i, { cliente: `Cliente ${i + 1}`, dataEntrega: `2026-10-${String((i % 28) + 1).padStart(2, "0")}`, pedidos: 1200, reservados: 1200, placas: 12_000 }),
     ),
   ],
-  contagens: { aberta: 2, em_producao: 1, concluida: 26 },
+  contagens: { aberta: 2, em_producao: 1, concluida: 25, entregue: 1 },
 };
 
 const SEM_NADA: Dados = {
@@ -180,7 +180,7 @@ const SEM_NADA: Dados = {
   entradasPorDia: [],
   ultimaEntradaHoje: [],
   ops: [],
-  contagens: { aberta: 0, em_producao: 0, concluida: 0 },
+  contagens: { aberta: 0, em_producao: 0, concluida: 0, entregue: 0 },
   movimentacoes: [],
 };
 

@@ -182,17 +182,31 @@ export function graficoPorDia(dados: DadosDaTela): { dias: DiaBarras[]; linhas: 
 // Ordens de produção (SCRUM-75)
 // ---------------------------------------------------------------------------
 
-export type EstadoVisivel = OPDoPedido["estado"];
+/** Estado na tela: "entregue" é a concluída com todos os pacotes expedidos (no banco continua "concluida"). */
+export type EstadoVisivel = OPDoPedido["estado"] | "entregue";
 export type AbaOP = EstadoVisivel | "todas";
 
-export const ESTADOS_OP: readonly EstadoVisivel[] = ["aberta", "em_producao", "concluida"];
+export const ESTADOS_OP: readonly EstadoVisivel[] = ["aberta", "em_producao", "concluida", "entregue"];
 
-export const TITULO_ESTADO: Record<EstadoVisivel, string> = { aberta: "Abertas", em_producao: "Em produção", concluida: "Concluídas" };
-export const CHIP_ESTADO: Record<EstadoVisivel, string> = { aberta: "Aberta", em_producao: "Em produção", concluida: "Concluída" };
+export function estadoVisivel(op: Pick<OPDoPedido, "estado" | "expedidos" | "pedidos">): EstadoVisivel {
+  return op.estado === "concluida" && op.expedidos >= op.pedidos ? "entregue" : op.estado;
+}
+
+/** Concluídas e entregues: as duas colunas de fim, que mostram as mais recentes antes do "Ver todas". */
+export const ESTADOS_FINAIS: readonly EstadoVisivel[] = ["concluida", "entregue"];
+
+export const TITULO_ESTADO: Record<EstadoVisivel, string> = {
+  aberta: "Abertas",
+  em_producao: "Em produção",
+  concluida: "Concluídas",
+  entregue: "Entregues",
+};
+export const CHIP_ESTADO: Record<EstadoVisivel, string> = { aberta: "Aberta", em_producao: "Em produção", concluida: "Concluída", entregue: "Entregue" };
 export const VAZIO_ESTADO: Record<AbaOP, string> = {
   aberta: "nenhuma OP aberta",
   em_producao: "nenhuma em produção",
   concluida: "nenhuma concluída",
+  entregue: "nenhuma entregue",
   todas: "nenhuma OP",
 };
 
@@ -216,12 +230,18 @@ export function opsPorEstado(
 ): Record<EstadoVisivel, OPDoPedido[]> {
   const m = medidaDoFiltro(dados, filtro);
   const passam = dados.ops.filter((o) => (!m || o.medidaId === m.id) && opCasaComBusca(o, busca));
-  const de = (e: EstadoVisivel) => passam.filter((o) => o.estado === e);
-  const concluidas = de("concluida")
-    .sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1))
-    .slice(0, 200)
-    .sort(ordemDosCards);
-  return { aberta: de("aberta").sort(ordemDosCards), em_producao: de("em_producao").sort(ordemDosCards), concluida: concluidas };
+  const de = (e: EstadoVisivel) => passam.filter((o) => estadoVisivel(o) === e);
+  const recentes = (e: EstadoVisivel) =>
+    de(e)
+      .sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1))
+      .slice(0, 200)
+      .sort(ordemDosCards);
+  return {
+    aberta: de("aberta").sort(ordemDosCards),
+    em_producao: de("em_producao").sort(ordemDosCards),
+    concluida: recentes("concluida"),
+    entregue: recentes("entregue"),
+  };
 }
 
 /** A OP da URL (`?op=OP-00015`). */

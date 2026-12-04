@@ -80,7 +80,7 @@ test("pedidos · celular: Filtros abre a folha, aplica na hora e o chip ✕ volt
   await expect(numero(page, "disponivel")).toContainText("todas");
 });
 
-test("pedidos · PC: quadro de 3 colunas com a OP-00015 em Concluídas (75 CA1, CA8)", async ({ page }, info) => {
+test("pedidos · PC: quadro de 4 colunas com a OP-00015 em Concluídas (75 CA1, CA8)", async ({ page }, info) => {
   const janela = janelaDoTeste(info);
   test.skip(janela.largura < 1200, "quadro só do PC (1280×800 incluso)");
   await abrirTela(page, TELA, "padrao");
@@ -97,7 +97,7 @@ test("pedidos · abaixo de 1200: abas com contagem, inicial Todas, e trocar filt
   test.skip(janela.largura >= 1200, "abas só abaixo de 1200");
   await abrirTela(page, TELA, "varias-ops");
   const abas = page.getByRole("tablist", { name: "Estado da OP" }).getByRole("tab");
-  await expect(abas).toHaveText(["Abertas2", "Em produção1", "Concluídas2", "Todas5"]);
+  await expect(abas).toHaveText(["Abertas2", "Em produção1", "Concluídas1", "Entregues1", "Todas5"]);
   await expect(abas.nth(3)).toHaveAttribute("aria-selected", "true");
   await expect(visivel(page, '[data-bloco="op"] [data-op]')).toHaveCount(5);
   await abas.nth(0).click();

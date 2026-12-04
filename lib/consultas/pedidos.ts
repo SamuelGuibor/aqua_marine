@@ -94,8 +94,8 @@ export type PedidosEEstoque = {
   ultimaEntradaHoje: { medidaId: number; em: string }[];
   /** OP não canceladas: abertas e em produção todas; concluídas, as 200 mais recentes. */
   ops: OPDoPedido[];
-  /** Total por estado (as contagens do quadro e das abas). */
-  contagens: Record<Exclude<EstadoOP, "cancelada">, number>;
+  /** Total por estado (as contagens do quadro e das abas); "entregue" = concluída com tudo expedido (fora de "concluida"). */
+  contagens: Record<Exclude<EstadoOP, "cancelada"> | "entregue", number>;
   /** Últimos 30 dias, do mais recente ao mais antigo. */
   movimentacoes: Movimentacao[];
 };
@@ -111,6 +111,8 @@ export async function lerPedidosEEstoque(db: Leitor, agora: Date): Promise<Omit<
   const hoje = diaDe(agora);
   const desde60 = new Date(agora.getTime() - 60 * DIA_MS);
   const desde30 = new Date(agora.getTime() - 30 * DIA_MS);
+  // Concluída com todos os pacotes expedidos = entregue (só na tela; no banco continua "concluida").
+  const entregueSql = sql<boolean>`(${ordemProducao.estado} = 'concluida' and ${ordemProducao.pacotesExpedidos} >= ${ordemProducao.pacotesPedidos})`;
   const hora = sql<Date>`date_trunc('hour', ${estoqueMovimento.ocorridoEm})`;
 
   const [medidas, somas, expedidos, entradas, ultimo, abertas, concluidas, contagens, outros] = await Promise.all([
@@ -162,10 +164,10 @@ export async function lerPedidosEEstoque(db: Leitor, agora: Date): Promise<Omit<
       .orderBy(desc(ordemProducao.criadaEm))
       .limit(200),
     db
-      .select({ estado: ordemProducao.estado, n: count() })
+      .select({ estado: ordemProducao.estado, entregue: entregueSql, n: count() })
       .from(ordemProducao)
       .where(ne(ordemProducao.estado, "cancelada"))
-      .groupBy(ordemProducao.estado),
+      .groupBy(ordemProducao.estado, entregueSql),
     db
       .select({
         id: estoqueMovimento.id,
@@ -252,8 +254,11 @@ export async function lerPedidosEEstoque(db: Leitor, agora: Date): Promise<Omit<
     // Sem nada atendido não há placa.
     if (atendidosDaOP(op) === 0) op.placas = 0;
   }
-  const contagem = { aberta: 0, em_producao: 0, concluida: 0 };
-  for (const c of contagens) if (c.estado !== "cancelada") contagem[c.estado] = Number(c.n);
+  const contagem = { aberta: 0, em_producao: 0, concluida: 0, entregue: 0 };
+  for (const c of contagens) {
+    if (c.estado === "cancelada") continue;
+    contagem[c.entregue === true || String(c.entregue) === "true" ? "entregue" : c.estado] += Number(c.n);
+  }
 
   return {
     atualizadoEm: agora.toISOString(),
