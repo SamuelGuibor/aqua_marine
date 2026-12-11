@@ -126,7 +126,7 @@ Cada aperto volta com um resultado:
 | `contou` | Somou uma placa na mesa. |
 | `mesa_pendente` | Guardado, **não contou**: o botão está sem mesa, ou a mesa sem operadora ou sem tamanho (configure em Mesas). |
 | `duplicado` | O sistema já tinha esse aperto (reenvio). |
-| `rapido_demais` | Menos de 300 ms depois do anterior: ignorado. |
+| `rapido_demais` | Menos de 30 s depois do último que contou neste botão: ignorado (trava do servidor). |
 | `botao_inativo` | Apertado enquanto o botão estava desativado no Admin: não conta, mesmo chegando depois de reativar. |
 
 ## 6. O que o LED diz

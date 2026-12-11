@@ -143,14 +143,14 @@ describe("pulso numa mesa configurada (CA2, CA3, CA8)", () => {
   });
 
   it("o mesmo número de sequência em outra ligação é outro aperto", async () => {
-    expect(resultados(await enviar(botao.token, [{ boot_id: 7, seq: 1, atraso_ms: 0 }], depois(10_000)))).toEqual(["contou"]);
+    expect(resultados(await enviar(botao.token, [{ boot_id: 7, seq: 1, atraso_ms: 0 }], depois(40_000)))).toEqual(["contou"]);
   });
 
   it("o −1 do tablet tira uma placa contada pelo botão", async () => {
     const { id: tabletId } = await um<{ id: string }>(`
       insert into tablet (nome, setor_id, codigo, codigo_seq, criado_por)
       values ('Tablet de teste', 'mon', 'TAB-MONT-01', 1, '${admin}') returning id`);
-    const antes = (await estado(depois(11_000))).mesas![0].quantidade;
+    const antes = (await estado(depois(41_000))).mesas![0].quantidade;
     await db.transaction(async (tx) => {
       await aplicarOperacao(
         tx as unknown as Tx,
@@ -158,7 +158,7 @@ describe("pulso numa mesa configurada (CA2, CA3, CA8)", () => {
           id: "00000000-0000-4000-8000-00000000aaaa",
           seq: 1,
           setor: "mon",
-          ocorridoEm: depois(11_000).toISOString(),
+          ocorridoEm: depois(41_000).toISOString(),
           tipo: "registro",
           dados: {
             registroId: "00000000-0000-4000-8000-00000000bbbb",
@@ -169,18 +169,18 @@ describe("pulso numa mesa configurada (CA2, CA3, CA8)", () => {
             mesaId: mesas[1],
           },
         },
-        { setorId: "mon", tabletId, agora: depois(11_000), ocorridoEm: depois(11_000), desvioMs: null, rejeitados: new Set() },
+        { setorId: "mon", tabletId, agora: depois(41_000), ocorridoEm: depois(41_000), desvioMs: null, rejeitados: new Set() },
       );
     });
-    expect((await estado(depois(11_000))).mesas![0].quantidade).toBe(antes - 1);
+    expect((await estado(depois(41_000))).mesas![0].quantidade).toBe(antes - 1);
   });
 });
 
 describe("fila guardada sem Wi-Fi (CA4)", () => {
   it("grava os 20 pulsos de uma chamada, cada um na hora do próprio aperto, e conta 20 placas", async () => {
     const botao = await novoBotao(2, "B");
-    // Do mais antigo para o mais novo, um aperto a cada 2 s, o último há 1 s.
-    const corpo = Array.from({ length: 20 }, (_, i) => ({ boot_id: 22, seq: i + 1, atraso_ms: 1_000 + (19 - i) * 2_000 }));
+    // Do mais antigo para o mais novo, um aperto a cada 31 s, o último há 1 s.
+    const corpo = Array.from({ length: 20 }, (_, i) => ({ boot_id: 22, seq: i + 1, atraso_ms: 1_000 + (19 - i) * 31_000 }));
     expect(resultados(await enviar(botao.token, corpo))).toEqual(Array(20).fill("contou"));
     const linhas = await todos<{ seq: number; ocorrido_em: Date }>(
       `select seq, ocorrido_em from pulso_esp32 where botao_id = '${botao.id}' order by id`,
@@ -222,37 +222,46 @@ describe("fila guardada sem Wi-Fi (CA4)", () => {
   });
 });
 
-describe("limite de 1 pulso a cada 300 ms por botão", () => {
-  it("sem a medida do aparelho, compara a hora dos apertos: 100 ms é ignorado, 300 ms conta", async () => {
+describe("trava de 30 s por botão", () => {
+  it("conta o primeiro e ignora os seguintes até completar 30 s, na mesma chamada ou em outra", async () => {
     const botao = await novoBotao(4, "limite");
     const saida = await enviar(botao.token, [
-      { boot_id: 5, seq: 1, atraso_ms: 1_000 },
-      { boot_id: 5, seq: 2, atraso_ms: 900 },
-      { boot_id: 5, seq: 3, atraso_ms: 700 },
+      { boot_id: 5, seq: 1, atraso_ms: 60_000 },
+      { boot_id: 5, seq: 2, atraso_ms: 59_900, desde_anterior_ms: 100 },
+      { boot_id: 5, seq: 3, atraso_ms: 59_000, desde_anterior_ms: 900 },
+      { boot_id: 5, seq: 4, atraso_ms: 30_001 },
     ]);
-    expect(resultados(saida)).toEqual(["contou", "rapido_demais", "contou"]);
+    expect(resultados(saida)).toEqual(["contou", "rapido_demais", "rapido_demais", "rapido_demais"]);
     expect(await um(`select resultado, registro_id from pulso_esp32 where botao_id = '${botao.id}' and seq = 2`)).toEqual({
       resultado: "rapido_demais",
       registro_id: null,
     });
-    // Em outra chamada também.
-    expect(resultados(await enviar(botao.token, [{ boot_id: 5, seq: 4, atraso_ms: 650 }]))).toEqual(["rapido_demais"]);
+    // 30 s depois do que contou, conta, mesmo logo após um ignorado (os ignorados não renovam a trava).
+    const p = { boot_id: 5, seq: 5, atraso_ms: 30_000, desde_anterior_ms: 1 };
+    expect(resultados(await enviar(botao.token, [p]))).toEqual(["contou"]);
+    expect(resultados(await enviar(botao.token, [{ boot_id: 5, seq: 6, atraso_ms: 10_000 }]))).toEqual(["rapido_demais"]);
+    // Reenvio do que já chegou continua sendo duplicado.
+    expect(resultados(await enviar(botao.token, [p]))).toEqual(["duplicado"]);
+    expect(await contar(`registro_producao where botao_id = '${botao.id}'`)).toBe(2);
   });
 
-  it("declarar 300 ms não passa por cima do limite dentro de uma mesma chamada", async () => {
-    const botao = await novoBotao(null, "mesma chamada");
-    const corpo = Array.from({ length: 100 }, (_, i) => ({ boot_id: 9, seq: i + 1, atraso_ms: 0, desde_anterior_ms: 300 }));
+  it("100 pulsos no mesmo segundo contam uma vez só", async () => {
+    const botao = await novoBotao(null, "rajada");
+    const corpo = Array.from({ length: 100 }, (_, i) => ({ boot_id: 9, seq: i + 1, atraso_ms: 1_000 - i * 10 }));
     expect(resultados(await enviar(botao.token, corpo))).toEqual(["mesa_pendente", ...Array(99).fill("rapido_demais")]);
   });
 
-  it("com desde_anterior_ms vale a medida do aparelho, mesmo com a rede aproximando as horas", async () => {
-    const botao = await novoBotao(null, "latencia");
-    await enviar(botao.token, [{ boot_id: 6, seq: 1, atraso_ms: 0 }], depois(1_000));
-    // A segunda chamada chegou "cedo": as horas calculadas ficam a 50 ms, mas o aparelho mediu 900 ms.
-    const segunda = await enviar(botao.token, [{ boot_id: 6, seq: 2, atraso_ms: 0, desde_anterior_ms: 900 }], depois(1_050));
-    expect(resultados(segunda)).toEqual(["mesa_pendente"]);
-    const terceira = await enviar(botao.token, [{ boot_id: 6, seq: 3, atraso_ms: 0, desde_anterior_ms: 120 }], depois(9_000));
-    expect(resultados(terceira)).toEqual(["rapido_demais"]);
+  it("a trava de um botão não interfere no de outra mesa", async () => {
+    await pg.exec(`update botao_esp32 set mesa_id = null where mesa_id in ('${mesas[1]}', '${mesas[4]}')`);
+    const [a, b] = [await novoBotao(1, "trava 1"), await novoBotao(4, "trava 4")];
+    const p = (seq: number) => [{ boot_id: 12, seq, atraso_ms: 0 }];
+    expect(resultados(await enviar(a.token, p(1), depois(50_000)))).toEqual(["contou"]);
+    expect(resultados(await enviar(b.token, p(1), depois(60_000)))).toEqual(["contou"]);
+    expect(resultados(await enviar(a.token, p(2), depois(65_000)))).toEqual(["rapido_demais"]);
+    expect(resultados(await enviar(a.token, p(3), depois(80_000)))).toEqual(["contou"]);
+    expect(resultados(await enviar(b.token, p(2), depois(80_000)))).toEqual(["rapido_demais"]);
+    await pg.exec(`update botao_esp32 set mesa_id = null where id = '${a.id}';
+      update botao_esp32 set mesa_id = '${mesas[1]}' where nome = 'Botão de teste A'`);
   });
 });
 
@@ -388,8 +397,8 @@ describe("apertos feitos com o botão desativado não contam depois de reativar 
     // A mesa 2 passa para este botão.
     await pg.exec(`update botao_esp32 set mesa_id = null where mesa_id = '${mesas[2]}'`);
     const botao = await novoBotao(2, "intervalo");
-    // 40 apertos antes de desativar (de +100 s a +119,5 s), sem rede.
-    const antes = Array.from({ length: 40 }, (_, i) => 100_000 + i * 500);
+    // 40 apertos antes de desativar, um a cada 30 s (o último em −30 s), sem rede.
+    const antes = Array.from({ length: 40 }, (_, i) => -1_200_000 + i * 30_000);
     const noIntervalo = [200_000, 290_000];
     const lote = (momentos: number[], desde: number, envio: number) =>
       momentos.map((m, i) => ({ boot_id: 10, seq: desde + i, atraso_ms: envio - m }));

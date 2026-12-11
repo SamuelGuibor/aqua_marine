@@ -45,8 +45,8 @@ async function criado(nome: string, mesa: number | null, porta: string | null = 
 }
 
 let seq = 0;
-/** Cada aperto um segundo depois do anterior. */
-const horaDoAperto = (n: number) => new Date(AGORA.getTime() + n * 1_000);
+/** Cada aperto 31 s depois do anterior (a trava do botão é de 30 s). */
+const horaDoAperto = (n: number) => new Date(AGORA.getTime() + n * 31_000);
 const apertar = (token: string, atrasoMs = 0) => {
   seq += 1;
   return receberPulsos(banco, {
@@ -174,8 +174,8 @@ describe("token novo, desativar e reativar (CA4, CA5, CA7)", () => {
     expect(await banco((tx) => mudarAtivoDoBotaoNoBanco(tx, botao.botaoId, true, autor()))).toEqual({ ok: true });
     await marcarHora("botao.desativado", new Date(recusadoEm.getTime() - 500));
     await marcarHora("botao.reativado", new Date(recusadoEm.getTime() + 500));
-    // O aperto feito enquanto estava desativado chega agora (um segundo depois) e não conta.
-    expect(await apertar(botao.token, 1_000)).toMatchObject({
+    // O aperto feito enquanto estava desativado chega agora (31 s depois) e não conta.
+    expect(await apertar(botao.token, 31_000)).toMatchObject({
       status: 200,
       corpo: { resultados: [{ resultado: "botao_inativo" }] },
     });

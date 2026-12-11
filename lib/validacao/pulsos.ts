@@ -16,7 +16,7 @@ export const pulso = z.object({
   seq: z.number().int().min(0).max(0x7fff_ffff),
   /** Tempo entre o aperto e este envio, medido no aparelho. */
   atraso_ms: z.number().int().min(0).max(ATRASO_MAXIMO_MS),
-  /** Opcional: tempo desde o aperto anterior desta ligação, medido no aparelho (limite de 300 ms). */
+  /** Opcional: tempo desde o aperto anterior desta ligação, medido no aparelho. Só informativo. */
   desde_anterior_ms: z.number().int().min(0).nullish(),
 });
 
