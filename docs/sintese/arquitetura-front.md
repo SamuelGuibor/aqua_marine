@@ -488,7 +488,7 @@ Motivo:
 1. As formas do protótipo são simples e fixas: anel (`conic-gradient`), barra com marcador, barra dividida, barras por dia com duas linhas de referência, uma linha de 5 pontos, coluna de nível, matriz de células e trilhas posicionadas por percentual. Nenhuma precisa de eixo automático, zoom ou animação.
 2. Cada uma tem medidas exatas por largura (altura 220 → 180, margem direita 84 → 70, rótulo só no primeiro e no último ponto). Numa biblioteca isso vira configuração contra o padrão dela.
 3. Barras, colunas e células são **botões** com `aria-label` completo e alvo de toque mínimo. Em SVG e HTML próprios isso é marcação comum.
-4. Ficam Server Components: sem JavaScript no celular e no tablet, funcionam offline e saem iguais no PDF (o serviço do Railway abre a mesma `FolhaRelatorio`).
+4. Ficam Server Components: sem JavaScript no celular e no tablet, funcionam offline e saem iguais no PDF (o serviço de PDF da AWS Lambda abre a mesma `FolhaRelatorio`).
 5. Uma biblioteca (Recharts ou parecida) obrigaria Client Components, somaria peso ao pacote do tablet e não cobriria anel, matriz, trilhas nem coluna de nível, que teriam de ser feitos à mão de qualquer jeito.
 
 ---

@@ -15,13 +15,13 @@ export type ArquivoGerado = { nome: string; tipoMime: string; bytes: Uint8Array;
 export const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export const MIME_CSV = "text/csv; charset=utf-8";
 
-/** `null` quando o período não tem dado (nenhum arquivo é gerado). PDF é do SCRUM-83: aqui só CSV e Excel. */
+/** `null` quando o período não tem dado (nenhum arquivo é gerado). Só CSV e Excel: o PDF é gerado pela Lambda (`gerar-pdf.ts`). */
 export async function gerarArquivo(
   filtros: FiltrosExportar,
   trecho: { de: string; ate: string },
   agora: Date = new Date(),
 ): Promise<ArquivoGerado | null> {
-  if (filtros.formato === "pdf") throw new Error("PDF ainda não está disponível.");
+  if (filtros.formato === "pdf") throw new Error("O PDF não passa por aqui: use gerarPdfDoRelatorio.");
   const dados = await lerDadosDoRelatorio(trecho, { agora });
   const relatorio = montarRelatorio(dados, filtros, trecho);
   if (relatorio.semDados) return null;

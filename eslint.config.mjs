@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     // Worktrees dos cards (docs/harness): cada uma roda o próprio lint.
     ".worktrees/**",
+    // Serviço de PDF (SCRUM-83): projeto à parte, com as próprias dependências e testes.
+    "services/**",
   ]),
 ]);
 
