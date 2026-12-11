@@ -109,9 +109,9 @@ Deixe a Montagem aberta (<https://aqua-marine-ivory.vercel.app/fabrica/montagem>
 | --- | --- |
 | [ ] Admin › Botões ESP32 | O botão está **Funcionando**, com firmware 1.0.0 e a força do Wi-Fi |
 | [ ] 1 aperto | A mesa 1 sobe 1 em até 2 s e mostra `pulso HH:MM · botão` |
-| [ ] 10 apertos, 1 s entre eles | Sobe exatamente 10 |
+| [ ] 3 apertos, 31 s entre eles (trava de 30 s por botão) | Sobe exatamente 3 |
 | [ ] 2 toques muito rápidos | Sobe só 1 |
-| [ ] Wi-Fi desligado (roteador), 15 apertos, religar | LED pisca duas vezes e pausa; ao voltar, sobem os 15 sozinhos |
+| [ ] Wi-Fi desligado (roteador), 3 apertos com 31 s entre eles, religar | LED pisca duas vezes e pausa; ao voltar, sobem os 3 sozinhos |
 | [ ] Esperar 1 minuto sem apertar, apertar | Sobe em até 2 s |
 | [ ] Desativar o botão no Admin e apertar | LED pisca bem rápido; não sobe |
 | [ ] Reativar e esperar 1 minuto | Volta a contar; o apertado desativado não entra |

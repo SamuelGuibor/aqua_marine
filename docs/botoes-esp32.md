@@ -37,16 +37,19 @@ Só o sinal de vida (o Admin passa a mostrar "Funcionando"; não conta nada):
 node scripts/botao/simular.mjs --url https://aqua-marine-ivory.vercel.app
 ```
 
+O servidor só conta um aperto a cada **30 s por botão** (trava contra interferência na fiação); os outros voltam
+`rapido_demais`. Por isso o `--intervalo 31000`.
+
 Três apertos (**contam na mesa**):
 
 ```powershell
-node scripts/botao/simular.mjs --url https://aqua-marine-ivory.vercel.app --apertos 3 --confirmar
+node scripts/botao/simular.mjs --url https://aqua-marine-ivory.vercel.app --apertos 3 --intervalo 31000 --confirmar
 ```
 
 Queda de Wi-Fi com 15 apertos guardados, e depois a mesma chamada repetida (tem que voltar `duplicado`):
 
 ```powershell
-node scripts/botao/simular.mjs --url https://aqua-marine-ivory.vercel.app --apertos 15 --sem-rede --repetir --confirmar
+node scripts/botao/simular.mjs --url https://aqua-marine-ivory.vercel.app --apertos 15 --intervalo 31000 --sem-rede --repetir --confirmar
 ```
 
 Antes de o PR dos botões entrar na `main`, troque o endereço pelo do **preview** do PR.
@@ -76,10 +79,10 @@ Em cada mesa, com a tela da Montagem aberta:
 
 1. Anote o número da mesa na tela.
 2. Aperte uma vez: o número sobe 1 em até 2 s e a mesa mostra `pulso HH:MM · botão`.
-3. Aperte mais 9 vezes, com pelo menos 1 s entre elas: o número fecha em **+10**.
+3. Aperte mais 2 vezes, com pelo menos 31 s entre elas: o número fecha em **+3**.
 
 **Queda de Wi-Fi** (em pelo menos uma mesa): desligue o roteador (ou leve o botão para fora do alcance), aperte
-5 vezes (o LED pisca duas vezes e pausa), religue. Os 5 aparecem sozinhos, sem apertar de novo, e não duplicam.
+5 vezes, uma a cada 31 s (o LED pisca duas vezes e pausa), religue. Os 5 aparecem sozinhos, sem apertar de novo, e não duplicam.
 **Não tire o botão da tomada** durante o teste: a fila é só na memória.
 
 ## 6. Quando um botão para
